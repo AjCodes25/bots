@@ -1,0 +1,614 @@
+import {
+  type ButtonInteraction,
+  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
+  UserSelectMenuBuilder,
+  type MessageActionRowComponentBuilder
+} from "discord.js";
+import {
+  createTaskAddModal,
+  createTaskEditModal,
+  createTimerReflectionModal,
+  createTimerExtendModal,
+  createCustomPomodoroModal,
+  createNightCheckinModal,
+  createWelcomeMessageModal,
+  createAnnouncementModal,
+  createBirthdayModal,
+  createMusicVolumeModal,
+  createModActionModal
+} from "../ui/modals/allModals.js";
+import { buildEnzoDashboard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard } from "../ui/dashboards/enzoDashboard.js";
+import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
+import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
+import {
+  getActiveUserTimer,
+  pauseTaskTimer,
+  resumeTaskTimer,
+  stopTaskTimer
+} from "../bots/enzo/modules/taskTimerService.js";
+import { getUserTasks, completeTask, deleteTask } from "../modules/tasks/taskService.js";
+import { startStudySession, cancelStudySession } from "../modules/study/studyService.js";
+import { getGuildSettings, updateGuildSettings } from "../services/guildService.js";
+import { buildWelcomeEmbed } from "../modules/welcome/welcomeService.js";
+import { activeGuildPlayers, playNextTrack, stopMusic } from "../bots/jax/modules/musicService.js";
+import { prisma } from "../database/prisma.js";
+import { THEME } from "../utils/theme.js";
+import { isModManager, IVY_ACCESS_DENIED_MESSAGE } from "../utils/permissions.js";
+
+export async function handleButtonInteraction(interaction: ButtonInteraction): Promise<boolean> {
+  const customId = interaction.customId;
+  const userId = interaction.user.id;
+  const guildId = interaction.guildId!;
+
+  // Strict mod-manager check for Ivy Bot buttons & dashboards
+  if (customId.startsWith("btn:ivy:") || customId === "btn:jump:ivy") {
+    if (!isModManager(interaction.member as any)) {
+      await interaction.reply({
+        content: IVY_ACCESS_DENIED_MESSAGE,
+        ephemeral: true
+      });
+      return true;
+    }
+  }
+
+  // 1. Navigation Jumps
+  if (customId === "btn:jump:enzo") {
+    const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.update({ embeds: [embed], components });
+    return true;
+  }
+
+  if (customId === "btn:jump:ivy") {
+    const { embed, components } = await buildIvyDashboard(guildId, interaction.guild?.name ?? "Server");
+    await interaction.update({ embeds: [embed], components });
+    return true;
+  }
+
+  if (customId === "btn:jump:jax") {
+    const { embed, components } = buildJaxDashboard(guildId);
+    await interaction.update({ embeds: [embed], components });
+    return true;
+  }
+
+  // 2. Enzo: Task Add: Priority Select Dropdown
+  if (customId === "btn:enzo:task_add" || customId === "panel_task_add") {
+    const { content, components } = buildPrioritySelectCard();
+    await interaction.reply({
+      content,
+      components,
+      ephemeral: true
+    });
+    return true;
+  }
+
+  if (customId === "btn:enzo:quick_add_medium") {
+    await interaction.showModal(createTaskAddModal("Medium"));
+    return true;
+  }
+
+  // Live Clock buttons
+  if (customId === "btn:enzo:view_clock") {
+    const { embed, components } = await buildLiveClockCard(userId, interaction.user.username);
+    await interaction.reply({ embeds: [embed], components, ephemeral: true });
+    return true;
+  }
+
+  if (customId === "btn:enzo:clock_refresh") {
+    const { embed, components } = await buildLiveClockCard(userId, interaction.user.username);
+    await interaction.update({ embeds: [embed], components });
+    return true;
+  }
+
+  // Reflection Pop-up
+  if (customId === "btn:enzo:open_reflection") {
+    await interaction.showModal(createTimerReflectionModal());
+    return true;
+  }
+
+  // 3. Enzo: Start Timer Picker
+  if (customId === "btn:enzo:timer_start_picker") {
+    const pendingTasks = await getUserTasks(userId, "PENDING");
+    if (pendingTasks.length === 0) {
+      await interaction.reply({
+        content: "⚠️ You have no pending tasks. Click **➕ Add Task** above to create one first!",
+        ephemeral: true
+      });
+      return true;
+    }
+
+    const selectOptions = pendingTasks.slice(0, 25).map(t =>
+      new StringSelectMenuOptionBuilder()
+        .setLabel(`#${t.id}: ${t.title.slice(0, 80)}`)
+        .setDescription(`Priority: ${t.priority} | Est: ${t.estimatedMinutes ?? 0}m`)
+        .setValue(t.id.toString())
+        .setEmoji("⏱️")
+    );
+
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId("menu:enzo:timer_select_task")
+      .setPlaceholder("🎯 Choose which task to start timing...")
+      .addOptions(selectOptions);
+
+    await interaction.reply({
+      content: "### ⏱️ Select a Task to Track:\nChoose a task from the list below to begin recording focus time:",
+      components: [new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(menu)],
+      ephemeral: true
+    });
+    return true;
+  }
+
+  // 3b. Enzo: Manage Tasks (Edit / Delete)
+  if (customId === "btn:enzo:task_manage") {
+    const pendingTasks = await getUserTasks(userId, "PENDING");
+    if (pendingTasks.length === 0) {
+      await interaction.reply({
+        content: "⚠️ You have no active tasks to edit or delete. Add one with **➕ Add Task**!",
+        ephemeral: true
+      });
+      return true;
+    }
+
+    const { content, components } = buildTaskManageCard(pendingTasks);
+    await interaction.reply({
+      content,
+      components,
+      ephemeral: true
+    });
+    return true;
+  }
+
+  // 3c. Enzo: Open Edit Task Modal from Task Edit Card
+  if (customId.startsWith("btn:enzo:open_task_edit_modal:")) {
+    const taskId = parseInt(customId.replace("btn:enzo:open_task_edit_modal:", ""), 10);
+    const task = await prisma.task.findFirst({ where: { id: taskId, userId } });
+    if (!task) {
+      await interaction.reply({ content: `⚠️ Task #${taskId} was not found.`, ephemeral: true });
+      return true;
+    }
+    await interaction.showModal(createTaskEditModal(task));
+    return true;
+  }
+
+  // 3d. Enzo: Confirm Delete Task from Task Edit Card
+  if (customId.startsWith("btn:enzo:task_delete_confirm:")) {
+    const taskId = parseInt(customId.replace("btn:enzo:task_delete_confirm:", ""), 10);
+    const deleted = await deleteTask(taskId, userId);
+    if (!deleted) {
+      await interaction.reply({ content: `⚠️ Task #${taskId} could not be deleted.`, ephemeral: true });
+      return true;
+    }
+    const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.update({ embeds: [embed], components });
+    await interaction.followUp({ content: `🗑️ Task **#${taskId}: ${deleted.title}** has been deleted!`, ephemeral: true });
+    return true;
+  }
+
+  // 3e. Enzo: Timer 100% Complete - "Did the work complete?" Actions
+  if (customId.startsWith("btn:enzo:task_done_")) {
+    if (customId === "btn:enzo:task_done_picker") {
+      const pending = await getUserTasks(userId, "PENDING");
+      if (pending.length === 0) {
+        await interaction.reply({ content: "🎉 You have no pending tasks to mark complete!", ephemeral: true });
+        return true;
+      }
+      const options = pending.slice(0, 25).map(t =>
+        new StringSelectMenuOptionBuilder()
+          .setLabel(`#${t.id}: ${t.title.slice(0, 80)}`)
+          .setDescription(`Priority: ${t.priority}`)
+          .setValue(t.id.toString())
+          .setEmoji("✅")
+      );
+      const menu = new StringSelectMenuBuilder()
+        .setCustomId("menu:enzo:complete_task_select")
+        .setPlaceholder("✅ Choose the task you completed...")
+        .addOptions(options);
+
+      await interaction.reply({
+        content: "### 🏆 Mark Task as Done:\nSelect the task you finished below:",
+        components: [new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(menu)],
+        ephemeral: true
+      });
+      return true;
+    }
+
+    const taskId = parseInt(customId.replace("btn:enzo:task_done_", ""), 10);
+    const completed = await completeTask(taskId, userId);
+    if (completed) {
+      await interaction.reply({
+        content: `🎉 **Outstanding! Task #${taskId}: ${completed.task.title}** marked as **COMPLETED**! 🏆 Streak & focus stats recorded.`,
+        ephemeral: true
+      });
+    } else {
+      await interaction.reply({ content: `⚠️ Task #${taskId} could not be marked complete.`, ephemeral: true });
+    }
+    return true;
+  }
+
+  if (customId === "btn:enzo:task_in_progress") {
+    await interaction.reply({
+      content: `⏳ **Task Kept In Progress!** Your focus time was logged. Take a breath or add more time below to keep flowing!`,
+      ephemeral: true
+    });
+    return true;
+  }
+
+  // 3f. Enzo: Timer 100% Complete - "Add time?" Actions
+  if (customId === "btn:enzo:add_time_5") {
+    startStudySession({
+      client: interaction.client,
+      userId,
+      channelId: interaction.channelId,
+      sessionType: "CUSTOM",
+      label: "5m Flow Extension",
+      durationMinutes: 5
+    });
+    await interaction.reply({
+      content: `➕ **Added 5 minutes!** Timer finishing <t:${Math.floor(Date.now() / 1000) + 300}:R>. Ride the momentum!`,
+      ephemeral: true
+    });
+    return true;
+  }
+
+  if (customId === "btn:enzo:add_time_10") {
+    startStudySession({
+      client: interaction.client,
+      userId,
+      channelId: interaction.channelId,
+      sessionType: "CUSTOM",
+      label: "10m Flow Extension",
+      durationMinutes: 10
+    });
+    await interaction.reply({
+      content: `➕ **Added 10 minutes!** Timer finishing <t:${Math.floor(Date.now() / 1000) + 600}:R>. Stay locked in!`,
+      ephemeral: true
+    });
+    return true;
+  }
+
+  if (customId === "btn:enzo:add_time_25") {
+    startStudySession({
+      client: interaction.client,
+      userId,
+      channelId: interaction.channelId,
+      sessionType: "POMODORO",
+      label: "25m Sprint Extension",
+      durationMinutes: 25
+    });
+    await interaction.reply({
+      content: `🍅 **Added 25m Pomodoro Sprint!** Timer finishing <t:${Math.floor(Date.now() / 1000) + 1500}:R>. Keep flowing!`,
+      ephemeral: true
+    });
+    return true;
+  }
+
+  if (customId === "btn:enzo:add_time_custom") {
+    await interaction.showModal(createTimerExtendModal());
+    return true;
+  }
+
+  // 3g. Enzo: Timer 100% Complete - "Halt options" Actions
+  if (customId === "btn:enzo:halt_session") {
+    cancelStudySession(userId);
+    await stopTaskTimer(userId, interaction.client);
+    await interaction.reply({
+      content: `⏹️ **Session Halted & Logged.** Great work today! Rest, hydrate, and check your stats anytime with \`/enzo\`.`,
+      ephemeral: true
+    });
+    return true;
+  }
+
+  // 4. Enzo: Pause / Resume Timer
+  if (customId === "btn:enzo:timer_pause") {
+    const active = await getActiveUserTimer(userId);
+    if (!active) {
+      await interaction.reply({ content: "⚠️ No active timer found.", ephemeral: true });
+      return true;
+    }
+
+    if (active.status === "PAUSED") {
+      await resumeTaskTimer(userId);
+    } else {
+      await pauseTaskTimer(userId);
+    }
+
+    const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.update({ embeds: [embed], components });
+    return true;
+  }
+
+  // 5. Enzo: Stop Timer
+  if (customId === "btn:enzo:timer_stop") {
+    const res = await stopTaskTimer(userId, interaction.client);
+    if (!res) {
+      await interaction.reply({ content: "⚠️ No active timer found to stop.", ephemeral: true });
+      return true;
+    }
+
+    const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.update({ embeds: [embed], components });
+
+    await interaction.followUp({
+      content: `🛑 Timer recorded for **${res.session.label}**!\nActual: \`${res.formattedActual}\` | Target: \`${res.formattedEstimated}\` | Accuracy: \`${res.accuracyPercent ?? 100}%\``,
+      ephemeral: true
+    });
+    return true;
+  }
+
+  // 6. Enzo: 25/5 Pomodoro
+  if (customId === "btn:enzo:pomo_25_5") {
+    startStudySession({
+      client: interaction.client,
+      userId,
+      channelId: interaction.channelId,
+      sessionType: "POMODORO",
+      label: "25m Pomodoro Sprint",
+      durationMinutes: 25
+    });
+
+    await interaction.reply({
+      content: "🍅 **25m Pomodoro Started!** Enzo will notify you when your 25-minute focus sprint completes.",
+      ephemeral: true
+    });
+    return true;
+  }
+
+  // 7. Enzo: 50/10 Focus Block
+  if (customId === "btn:enzo:pomo_50_10") {
+    startStudySession({
+      client: interaction.client,
+      userId,
+      channelId: interaction.channelId,
+      sessionType: "DEEP_STUDY",
+      label: "50m Deep Study Block",
+      durationMinutes: 50
+    });
+
+    await interaction.reply({
+      content: "⚡ **50m Focus Block Started!** Dive deep. Enzo will ping you in 50 minutes for a 10m break.",
+      ephemeral: true
+    });
+    return true;
+  }
+
+  // 8. Enzo: Custom Pomodoro Modal
+  if (customId === "btn:enzo:pomo_custom") {
+    await interaction.showModal(createCustomPomodoroModal());
+    return true;
+  }
+
+  // 9. Enzo: Night Check-In Modal
+  if (customId === "btn:enzo:night_checkin" || customId === "checkin_night_btn") {
+    await interaction.showModal(createNightCheckinModal());
+    return true;
+  }
+
+  // 10. Ivy: Welcome Modal
+  if (customId === "btn:ivy:welcome_modal") {
+    const settings = await getGuildSettings(guildId);
+    await interaction.showModal(createWelcomeMessageModal(settings.welcomeMessage ?? undefined, settings.welcomeEmbedColor));
+    return true;
+  }
+
+  // 11. Ivy: Welcome Test
+  if (customId === "btn:ivy:welcome_test") {
+    if (!interaction.member) return false;
+    const settings = await getGuildSettings(guildId);
+    const embed = buildWelcomeEmbed(interaction.member as any, settings);
+
+    await interaction.reply({
+      content: "🧪 **Live Welcome Embed Preview:**",
+      embeds: [embed],
+      ephemeral: true
+    });
+    return true;
+  }
+
+  // 12. Ivy: Toggle Welcome Status
+  if (customId === "btn:ivy:welcome_toggle") {
+    const settings = await getGuildSettings(guildId);
+    await updateGuildSettings(guildId, { welcomeEnabled: !settings.welcomeEnabled });
+
+    const { embed, components } = await buildIvyDashboard(guildId, interaction.guild?.name ?? "Server");
+    await interaction.update({ embeds: [embed], components });
+    return true;
+  }
+
+  // 13. Ivy: Announcement Modal
+  if (customId === "btn:ivy:announcement_modal") {
+    await interaction.showModal(createAnnouncementModal());
+    return true;
+  }
+
+  // 14. Ivy: Birthday Modal
+  if (customId === "btn:ivy:birthday_modal") {
+    await interaction.showModal(createBirthdayModal());
+    return true;
+  }
+
+  // 14b. Ivy: Moderation Action Buttons (Warn, Timeout, Kick, Ban)
+  if (customId.startsWith("btn:ivy:action_")) {
+    const parts = customId.split(":");
+    const action = parts[3]!;
+    const targetUserId = parts[4]!;
+
+    const targetMember = await interaction.guild?.members.fetch(targetUserId).catch(() => null);
+    const username = targetMember?.user?.username ?? "Member";
+
+    await interaction.showModal(createModActionModal(action, targetUserId, username));
+    return true;
+  }
+
+  // 14c. Ivy: Toggle Anti-Spam Button
+  if (customId === "btn:ivy:toggle_antispam") {
+    const settings = await getGuildSettings(guildId);
+    const updated = await updateGuildSettings(guildId, { antiSpamEnabled: !settings.antiSpamEnabled });
+
+    const modEmbed = new EmbedBuilder()
+      .setColor(THEME.PRIMARY)
+      .setTitle("🛡️ Ivy Staff Moderation & Anti-Spam Hub")
+      .setDescription(
+        `>>> **Active Server Protection Settings:**\n` +
+        `• **Anti-Spam Filter:** ${updated.antiSpamEnabled ? "🟢 `Active`" : "🔴 `Disabled`"}\n` +
+        `• **Max Duplicate Messages:** \`${updated.maxDuplicates}\` messages\n` +
+        `• **Action on Violation:** \`${updated.spamAction.toUpperCase()}\` (${updated.timeoutDurationMinutes}m)\n` +
+        `• **Block Unauthorized Discord Invites:** ${updated.blockInvites ? "🟢 `Yes`" : "🔴 `No`"}\n\n` +
+        `*Choose a member from the dropdown below to immediately issue a **Warning**, **Timeout**, **Kick**, or **Ban** with pop-up confirmation forms.*`
+      )
+      .setFooter({ text: "Ivy Moderation Suite • Safe & focused community standards" })
+      .setTimestamp();
+
+    const userPicker = new UserSelectMenuBuilder()
+      .setCustomId("menu:ivy:mod_user_pick")
+      .setPlaceholder("🎯 Choose a Member to Moderate (Warn, Timeout, Kick, Ban)...");
+
+    const actionRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId("btn:ivy:toggle_antispam")
+        .setLabel(updated.antiSpamEnabled ? "🛡️ Anti-Spam: Active" : "🛡️ Anti-Spam: Disabled")
+        .setStyle(updated.antiSpamEnabled ? ButtonStyle.Success : ButtonStyle.Danger),
+      new ButtonBuilder()
+        .setCustomId("btn:jump:ivy")
+        .setLabel("⬅️ Back to Ivy Hub")
+        .setStyle(ButtonStyle.Secondary)
+    );
+
+    await interaction.update({
+      embeds: [modEmbed],
+      components: [
+        new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(userPicker),
+        actionRow
+      ]
+    });
+    return true;
+  }
+
+  // 14d. Ivy: Return to Moderation Overview
+  if (customId === "btn:ivy:nav_moderation") {
+    const settings = await getGuildSettings(guildId);
+    const modEmbed = new EmbedBuilder()
+      .setColor(THEME.PRIMARY)
+      .setTitle("🛡️ Ivy Staff Moderation & Anti-Spam Hub")
+      .setDescription(
+        `>>> **Active Server Protection Settings:**\n` +
+        `• **Anti-Spam Filter:** ${settings.antiSpamEnabled ? "🟢 `Active`" : "🔴 `Disabled`"}\n` +
+        `• **Max Duplicate Messages:** \`${settings.maxDuplicates}\` messages\n` +
+        `• **Action on Violation:** \`${settings.spamAction.toUpperCase()}\` (${settings.timeoutDurationMinutes}m)\n` +
+        `• **Block Unauthorized Discord Invites:** ${settings.blockInvites ? "🟢 `Yes`" : "🔴 `No`"}\n\n` +
+        `*Choose a member from the dropdown below to immediately issue a **Warning**, **Timeout**, **Kick**, or **Ban** with pop-up confirmation forms.*`
+      )
+      .setFooter({ text: "Ivy Moderation Suite • Safe & focused community standards" })
+      .setTimestamp();
+
+    const userPicker = new UserSelectMenuBuilder()
+      .setCustomId("menu:ivy:mod_user_pick")
+      .setPlaceholder("🎯 Choose a Member to Moderate (Warn, Timeout, Kick, Ban)...");
+
+    const actionRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId("btn:ivy:toggle_antispam")
+        .setLabel(settings.antiSpamEnabled ? "🛡️ Anti-Spam: Active" : "🛡️ Anti-Spam: Disabled")
+        .setStyle(settings.antiSpamEnabled ? ButtonStyle.Success : ButtonStyle.Danger),
+      new ButtonBuilder()
+        .setCustomId("btn:jump:ivy")
+        .setLabel("⬅️ Back to Ivy Hub")
+        .setStyle(ButtonStyle.Secondary)
+    );
+
+    await interaction.update({
+      embeds: [modEmbed],
+      components: [
+        new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(userPicker),
+        actionRow
+      ]
+    });
+    return true;
+  }
+
+  // 15. Jax: Play / Pause
+  if (customId === "btn:jax:pause_resume") {
+    const player = activeGuildPlayers.get(guildId);
+    if (!player) {
+      await interaction.reply({
+        content: "⚠️ Jax is not currently active in a voice channel. Pick a focus genre from the dropdown!",
+        ephemeral: true
+      });
+      return true;
+    }
+
+    try {
+      player.player.unpause();
+    } catch {
+      player.player.pause();
+    }
+
+    const { embed, components } = buildJaxDashboard(guildId);
+    await interaction.update({ embeds: [embed], components });
+    return true;
+  }
+
+  // 16. Jax: Skip
+  if (customId === "btn:jax:skip") {
+    const player = activeGuildPlayers.get(guildId);
+    if (!player) {
+      await interaction.reply({ content: "⚠️ No audio currently playing.", ephemeral: true });
+      return true;
+    }
+
+    playNextTrack(guildId);
+    const { embed, components } = buildJaxDashboard(guildId);
+    await interaction.update({ embeds: [embed], components });
+    return true;
+  }
+
+  // 17. Jax: Loop Toggle
+  if (customId === "btn:jax:loop") {
+    const player = activeGuildPlayers.get(guildId);
+    if (!player) {
+      await interaction.reply({ content: "⚠️ No audio currently playing.", ephemeral: true });
+      return true;
+    }
+
+    player.isLooping = !player.isLooping;
+    const { embed, components } = buildJaxDashboard(guildId);
+    await interaction.update({ embeds: [embed], components });
+    return true;
+  }
+
+  // 18. Jax: Stop & Disconnect
+  if (customId === "btn:jax:stop") {
+    stopMusic(guildId);
+    const { embed, components } = buildJaxDashboard(guildId);
+    await interaction.update({ embeds: [embed], components });
+
+    await interaction.followUp({ content: "⏹️ Jax stopped playback and disconnected.", ephemeral: true });
+    return true;
+  }
+
+  // 19. Jax: Volume Presets
+  if (customId.startsWith("btn:jax:vol_") && customId !== "btn:jax:vol_custom") {
+    const vol = parseInt(customId.replace("btn:jax:vol_", ""), 10);
+    const player = activeGuildPlayers.get(guildId);
+    if (player) {
+      player.volume = vol;
+    }
+    await updateGuildSettings(guildId, { musicDefaultVolume: vol });
+
+    const { embed, components } = buildJaxDashboard(guildId);
+    await interaction.update({ embeds: [embed], components });
+    return true;
+  }
+
+  // 20. Jax: Custom Volume Modal
+  if (customId === "btn:jax:vol_custom") {
+    const player = activeGuildPlayers.get(guildId);
+    await interaction.showModal(createMusicVolumeModal(player?.volume ?? 70));
+    return true;
+  }
+
+  return false;
+}

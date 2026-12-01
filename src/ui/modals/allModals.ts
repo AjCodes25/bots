@@ -1,0 +1,417 @@
+import {
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  ActionRowBuilder,
+  type ModalActionRowComponentBuilder
+} from "discord.js";
+import type { Task } from "../../generated/prisma/client.js";
+
+// ==========================================
+// 1. ENZO (PRODUCTIVITY & FOCUS) MODALS
+// ==========================================
+
+export function createTaskAddModal(priority: string = "Medium"): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId(`modal:enzo:task_add:${priority}`)
+    .setTitle(`➕ Add Task (${priority} Priority)`);
+
+  const titleInput = new TextInputBuilder()
+    .setCustomId("task_title")
+    .setLabel("Task Title")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("e.g. Finish Calculus Chapter 3 exercises")
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const durationInput = new TextInputBuilder()
+    .setCustomId("task_duration")
+    .setLabel("Estimated Time (e.g. 45m, 1h 30m, 90)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("e.g. 45m or 1h (leave blank if unsure)")
+    .setRequired(false)
+    .setMaxLength(20);
+
+  const deadlineInput = new TextInputBuilder()
+    .setCustomId("task_deadline")
+    .setLabel("Deadline (e.g. today 6pm, tomorrow, 2d)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("e.g. today 5pm, tomorrow, Friday")
+    .setRequired(false)
+    .setMaxLength(30);
+
+  const notesInput = new TextInputBuilder()
+    .setCustomId("task_notes")
+    .setLabel("Notes or Subtasks (Optional)")
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder("Any extra details, reference links or checklists...")
+    .setRequired(false)
+    .setMaxLength(500);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(titleInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(durationInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(deadlineInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(notesInput)
+  );
+
+  return modal;
+}
+
+export function createTaskEditModal(task: Task): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId(`modal:enzo:task_edit:${task.id}`)
+    .setTitle(`✏️ Edit Task #${task.id}`);
+
+  const titleInput = new TextInputBuilder()
+    .setCustomId("edit_task_title")
+    .setLabel("Task Title")
+    .setStyle(TextInputStyle.Short)
+    .setValue(task.title.slice(0, 100))
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const durationInput = new TextInputBuilder()
+    .setCustomId("edit_task_duration")
+    .setLabel("Estimated Time (e.g. 45m, 1h 30m, 90)")
+    .setStyle(TextInputStyle.Short)
+    .setValue(task.estimatedMinutes ? `${task.estimatedMinutes}m` : "")
+    .setPlaceholder("e.g. 45m or 1h")
+    .setRequired(false)
+    .setMaxLength(20);
+
+  const deadlineStr = task.deadline
+    ? new Date(task.deadline).toISOString().slice(0, 16).replace("T", " ")
+    : "";
+
+  const deadlineInput = new TextInputBuilder()
+    .setCustomId("edit_task_deadline")
+    .setLabel("Deadline (e.g. today 6pm, tomorrow, 2d)")
+    .setStyle(TextInputStyle.Short)
+    .setValue(deadlineStr)
+    .setPlaceholder("e.g. today 6pm, tomorrow, Friday")
+    .setRequired(false)
+    .setMaxLength(30);
+
+  const notesInput = new TextInputBuilder()
+    .setCustomId("edit_task_notes")
+    .setLabel("Notes or Subtasks (Optional)")
+    .setStyle(TextInputStyle.Paragraph)
+    .setValue(task.description?.slice(0, 500) ?? "")
+    .setRequired(false)
+    .setMaxLength(500);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(titleInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(durationInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(deadlineInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(notesInput)
+  );
+
+  return modal;
+}
+
+export function createTimerReflectionModal(label: string = "Focus Sprint"): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId("modal:enzo:session_reflection")
+    .setTitle(`🏆 Session Complete: ${label.slice(0, 20)}`);
+
+  const winsInput = new TextInputBuilder()
+    .setCustomId("reflection_accomplished")
+    .setLabel("What Did You Accomplish?")
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder("Summarize your key wins, problems solved, or pages read...")
+    .setRequired(true)
+    .setMaxLength(1000);
+
+  const nextStepInput = new TextInputBuilder()
+    .setCustomId("reflection_next")
+    .setLabel("Next Focus Step (Optional)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("What is your next task or break activity?")
+    .setRequired(false)
+    .setMaxLength(200);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(winsInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(nextStepInput)
+  );
+
+  return modal;
+}
+
+export function createTimerExtendModal(): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId("modal:enzo:timer_extend")
+    .setTitle("⏱️ Add Extra Focus Time");
+
+  const minutesInput = new TextInputBuilder()
+    .setCustomId("extend_minutes")
+    .setLabel("Minutes to Add (e.g. 5, 10, 15, 30)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("e.g. 15")
+    .setValue("15")
+    .setRequired(true)
+    .setMaxLength(3);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(minutesInput)
+  );
+
+  return modal;
+}
+
+export function createCustomPomodoroModal(): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId("modal:enzo:custom_pomodoro")
+    .setTitle("⏱️ Custom Focus & Break Timer");
+
+  const workMinutes = new TextInputBuilder()
+    .setCustomId("pomo_work")
+    .setLabel("Focus Duration (Minutes)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("e.g. 45")
+    .setRequired(true)
+    .setMaxLength(4);
+
+  const breakMinutes = new TextInputBuilder()
+    .setCustomId("pomo_break")
+    .setLabel("Break Duration (Minutes)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("e.g. 10")
+    .setRequired(true)
+    .setMaxLength(3);
+
+  const tagInput = new TextInputBuilder()
+    .setCustomId("pomo_tag")
+    .setLabel("Session Subject / Focus Goal")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("e.g. Deep Coding, Essay Research")
+    .setRequired(false)
+    .setMaxLength(60);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(workMinutes),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(breakMinutes),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(tagInput)
+  );
+
+  return modal;
+}
+
+export function createNightCheckinModal(): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId("modal:enzo:night_checkin")
+    .setTitle("🌙 Night Accountability Check-In");
+
+  const winsInput = new TextInputBuilder()
+    .setCustomId("night_wins")
+    .setLabel("What Did You Accomplish Today?")
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder("List your key wins, milestones achieved, or completed tasks...")
+    .setRequired(true)
+    .setMaxLength(1000);
+
+  const frictionInput = new TextInputBuilder()
+    .setCustomId("night_friction")
+    .setLabel("Challenges & What Held You Back? (Optional)")
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder("Distractions, friction points, or unfinished goals...")
+    .setRequired(false)
+    .setMaxLength(1000);
+
+  const tomorrowInput = new TextInputBuilder()
+    .setCustomId("night_tomorrow")
+    .setLabel("Top Priority For Tomorrow")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("The #1 single most important task for tomorrow...")
+    .setRequired(true)
+    .setMaxLength(200);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(winsInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(frictionInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(tomorrowInput)
+  );
+
+  return modal;
+}
+
+// ==========================================
+// 2. IVY (COMMUNITY & MODERATION) MODALS
+// ==========================================
+
+export function createWelcomeMessageModal(currentDesc?: string, currentColor?: string): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId("modal:ivy:welcome_message")
+    .setTitle("👋 Custom Welcome Message");
+
+  const descInput = new TextInputBuilder()
+    .setCustomId("welcome_desc")
+    .setLabel("Welcome Embed Text (supports variables)")
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder("Variables: {user}, {username}, {server}, {count}\nExample: Welcome {user} to {server}!")
+    .setValue(currentDesc?.slice(0, 3900) ?? "")
+    .setRequired(true)
+    .setMaxLength(4000);
+
+  const colorInput = new TextInputBuilder()
+    .setCustomId("welcome_color")
+    .setLabel("Embed Hex Color (e.g. #5865F2, #2ECC71)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("#5865F2")
+    .setValue(currentColor ?? "#5865F2")
+    .setRequired(false)
+    .setMaxLength(7);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(descInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(colorInput)
+  );
+
+  return modal;
+}
+
+export function createAnnouncementModal(): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId("modal:ivy:announcement")
+    .setTitle("📢 Compose Official Announcement");
+
+  const titleInput = new TextInputBuilder()
+    .setCustomId("announce_title")
+    .setLabel("Announcement Headline")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("e.g. Community Update • Season 2 Kickoff")
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const bodyInput = new TextInputBuilder()
+    .setCustomId("announce_body")
+    .setLabel("Announcement Content (Markdown supported)")
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder("Type your announcement here...")
+    .setRequired(true)
+    .setMaxLength(3500);
+
+  const pingInput = new TextInputBuilder()
+    .setCustomId("announce_ping")
+    .setLabel("Ping Option (@everyone, @here, none)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("none, here, or everyone")
+    .setRequired(false)
+    .setMaxLength(15);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(titleInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(bodyInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(pingInput)
+  );
+
+  return modal;
+}
+
+export function createBirthdayModal(): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId("modal:ivy:birthday")
+    .setTitle("🎂 Register Your Birthday");
+
+  const monthInput = new TextInputBuilder()
+    .setCustomId("bday_month")
+    .setLabel("Birth Month (1 - 12)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("e.g. 8 for August")
+    .setRequired(true)
+    .setMaxLength(2);
+
+  const dayInput = new TextInputBuilder()
+    .setCustomId("bday_day")
+    .setLabel("Birth Day (1 - 31)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("e.g. 15")
+    .setRequired(true)
+    .setMaxLength(2);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(monthInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(dayInput)
+  );
+
+  return modal;
+}
+
+export function createModActionModal(action: string, targetUserId: string, targetUsername: string): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId(`modal:ivy:mod_action:${action}:${targetUserId}`)
+    .setTitle(`🛡️ Staff Action: ${action.toUpperCase()} (${targetUsername})`);
+
+  const reasonInput = new TextInputBuilder()
+    .setCustomId("mod_reason")
+    .setLabel("Reason for this Moderation Action")
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder("Explain violation of Outliers community standards...")
+    .setRequired(true)
+    .setMaxLength(500);
+
+  const rows: ActionRowBuilder<ModalActionRowComponentBuilder>[] = [
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(reasonInput)
+  ];
+
+  if (action === "timeout") {
+    const durationInput = new TextInputBuilder()
+      .setCustomId("mod_duration")
+      .setLabel("Timeout Duration (e.g. 10m, 1h, 24h)")
+      .setStyle(TextInputStyle.Short)
+      .setPlaceholder("e.g. 10m, 1h, 24h, 7d")
+      .setRequired(true)
+      .setMaxLength(10);
+    rows.push(new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(durationInput));
+  }
+
+  modal.addComponents(...rows);
+  return modal;
+}
+
+export function createInstructionCustomModal(channelId: string, templateKey: string, initialText: string): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId(`modal:ivy:instruction_custom:${channelId}:${templateKey}`)
+    .setTitle(`📜 Edit Channel Instructions`);
+
+  const bodyInput = new TextInputBuilder()
+    .setCustomId("instruction_body")
+    .setLabel("Instruction Content")
+    .setStyle(TextInputStyle.Paragraph)
+    .setValue(initialText.slice(0, 3900))
+    .setRequired(true)
+    .setMaxLength(4000);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(bodyInput)
+  );
+
+  return modal;
+}
+
+// ==========================================
+// 3. JAX (FOCUS MUSIC) MODALS
+// ==========================================
+
+export function createMusicVolumeModal(currentVolume: number = 70): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId("modal:jax:volume")
+    .setTitle("🔊 Set Jax Audio Volume");
+
+  const volInput = new TextInputBuilder()
+    .setCustomId("music_volume")
+    .setLabel("Volume Percentage (1 - 100)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder(currentVolume.toString())
+    .setValue(currentVolume.toString())
+    .setRequired(true)
+    .setMaxLength(3);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(volInput)
+  );
+
+  return modal;
+}

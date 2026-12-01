@@ -1,0 +1,339 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ─────────────────────────────────────────────────────────────
+// GUILD SETTINGS (SHARED ACROSS ENZO, IVY & JAX)
+// ─────────────────────────────────────────────────────────────
+model GuildSettings {
+  id                                 Int                    @id @default(autoincrement())
+  guildId                            String                 @unique
+  
+  // Ivy: Welcome System
+  welcomeEnabled                     Boolean                @default(true)
+  welcomeChannel                     String?
+  welcomeMessage                     String?
+  welcomeRoleId                      String?
+  welcomeEmbedColor                  String                 @default("#5865F2")
+  goodbyeEnabled                     Boolean                @default(false)
+  goodbyeChannel                     String?
+  goodbyeMessage                     String?
+  
+  // Ivy: Automated Moderation & Antispam
+  antiSpamEnabled                    Boolean                @default(true)
+  maxDuplicates                      Int                    @default(3)
+  maxMessagesPerWindow               Int                    @default(5)
+  spamWindowSeconds                  Int                    @default(5)
+  maxMentions                        Int                    @default(5)
+  blockInvites                       Boolean                @default(true)
+  spamAction                         String                 @default("timeout")
+  timeoutDurationMinutes             Int                    @default(5)
+  logChannelId                       String?
+  moderatorRoleIds                   String?                // JSON array of mod role IDs
+  
+  // Channels
+  productivityChannelId              String?
+  celebrationChannelId               String?
+  nightCheckinChannelId              String?
+  weeklyGoalsChannelId               String?
+  rulesChannelId                     String?
+  introductionsChannelId             String?
+  musicChannelId                     String?
+  
+  timezone                           String                 @default("Asia/Kolkata")
+  
+  // Enzo: Quiet-Room Management
+  quietRoomChannelIds                String?                // JSON array of voice channel IDs e.g. '["id1","id2"]'
+  quietRoomRequireTimer              Boolean                @default(true)
+  quietRoomTimerGracePeriodSeconds   Int                    @default(120)
+  quietRoomRequireCamera             Boolean                @default(false)
+  quietRoomCameraGracePeriodSeconds  Int                    @default(60)
+  quietRoomBypassRoleIds             String?                // JSON array of bypass role IDs
+  
+  // Enzo: Streak & Activity Rules
+  activeDayMinTasks                  Int                    @default(1)
+  activeDayMinMinutes                Int                    @default(0) // Minimum focus minutes to qualify as active day
+
+  // Jax: Music Bot Settings
+  musicIdleDisconnectSeconds         Int                    @default(300) // Disconnect after 5m of empty channel
+  musicDefaultVolume                 Int                    @default(70)
+
+  createdAt                          DateTime               @default(now())
+  updatedAt                          DateTime               @updatedAt
+
+  warnings                           Warning[]
+  whitelists                         AntiSpamWhitelist[]
+  reminders                          Reminder[]
+  challenges                         CommunityChallenge[]
+  timerSessions                      TimerSession[]
+  instructions                       ChannelInstruction[]
+  templateChannels                   TemplateChannel[]
+  events                             CommunityEvent[]
+  modLogs                            ModLog[]
+}
+
+// ─────────────────────────────────────────────────────────────
+// ENZO: PRODUCTIVITY & FOCUS SUITE
+// ─────────────────────────────────────────────────────────────
+model UserProfile {
+  id                      Int               @id @default(autoincrement())
+  userId                  String            @unique
+  timezone                String            @default("Asia/Kolkata")
+  dmReminders             Boolean           @default(true)
+  shareOnLeaderboard      Boolean           @default(true)
+  currentStreak           Int               @default(0)
+  longestStreak           Int               @default(0)
+  lastActiveDate          String?           // "YYYY-MM-DD"
+  totalPoints             Int               @default(0)
+  totalFocusMinutes       Int               @default(0)
+  weeklyFocusMinutes      Int               @default(0)
+  accountabilityPartnerId String?
+  dailyGoal               String?
+  weeklyGoal              String?
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+  milestones              MilestoneRecord[]
+}
+
+model Task {
+  id                    Int            @id @default(autoincrement())
+  userId                String
+  guildId               String?
+  title                 String
+  description           String?
+  priority              String         @default("Medium") // "High", "Medium", "Low"
+  category              String         @default("General") // "Work", "Study", "Business", "Personal", "Fitness", etc.
+  estimatedMinutes      Int?
+  actualDurationSeconds Int            @default(0) // Actual tracked working time
+  deadline              DateTime?
+  status                String         @default("PENDING") // "PENDING", "COMPLETED", "CANCELLED"
+  completedAt           DateTime?
+  completedOnTime       Boolean?
+  rescheduledCount      Int            @default(0)
+  reminded24h           Boolean        @default(false)
+  reminded3h            Boolean        @default(false)
+  reminded30m           Boolean        @default(false)
+  remindedOverdue       Boolean        @default(false)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  timerSessions         TimerSession[]
+}
+
+model TimerSession {
+  id                    Int            @id @default(autoincrement())
+  userId                String
+  guildId               String?
+  guild                 GuildSettings? @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  channelId             String?
+  taskId                Int?
+  task                  Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  sessionType           String         // "TASK_TIMER", "POMODORO", "DEEP_STUDY", "SHORT_BREAK", "LONG_BREAK", "CUSTOM"
+  label                 String
+  targetDurationSeconds Int?           // Optional for countdowns (e.g. 1500 for 25m)
+  accumulatedSeconds    Int            @default(0) // Seconds accumulated before pause or total
+  status                String         @default("RUNNING") // "RUNNING", "PAUSED", "COMPLETED", "CANCELLED"
+  startedAt             DateTime       @default(now())
+  lastResumedAt         DateTime       @default(now())
+  endedAt               DateTime?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+}
+
+model MilestoneRecord {
+  id           Int          @id @default(autoincrement())
+  userId       String
+  userProfile  UserProfile? @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  milestoneKey String       // e.g. "STREAK_7", "HOURS_25", "TASKS_50"
+  title        String
+  category     String       // "STREAK", "FOCUS_HOURS", "TASKS_DONE"
+  achievedAt   DateTime     @default(now())
+
+  @@unique([userId, milestoneKey])
+}
+
+model DailyCheckin {
+  id                 Int      @id @default(autoincrement())
+  userId             String
+  date               String   // "YYYY-MM-DD"
+  type               String   // "MORNING" or "NIGHT"
+  topPriorities      String?
+  completedSummary   String?
+  incompleteReasons  String?
+  notes              String?
+  trackedHours       Float?   // Total tracked focus hours on this date
+  isPublicShared     Boolean  @default(false)
+  createdAt          DateTime @default(now())
+}
+
+model CommunityChallenge {
+  id           Int                    @id @default(autoincrement())
+  guildId      String
+  guild        GuildSettings          @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  title        String
+  description  String
+  targetCount  Int                    @default(5)
+  category     String?
+  startDate    DateTime               @default(now())
+  endDate      DateTime
+  active       Boolean                @default(true)
+  participants ChallengeParticipant[]
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+}
+
+model ChallengeParticipant {
+  id          Int                @id @default(autoincrement())
+  challengeId Int
+  challenge   CommunityChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  userId      String
+  progress    Int                @default(0)
+  completed   Boolean            @default(false)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@unique([challengeId, userId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// IVY: MODERATION & COMMUNITY OPERATIONS
+// ─────────────────────────────────────────────────────────────
+model Warning {
+  id          Int           @id @default(autoincrement())
+  guildId     String
+  guild       GuildSettings @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  userId      String
+  rule        String?
+  reason      String
+  actionTaken String
+  channelId   String?
+  source      String        @default("SYSTEM") // "SYSTEM" or moderatorId
+  createdAt   DateTime      @default(now())
+}
+
+model AntiSpamWhitelist {
+  id         Int           @id @default(autoincrement())
+  guildId    String
+  guild      GuildSettings @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  targetId   String
+  targetType String
+  createdAt  DateTime      @default(now())
+
+  @@unique([guildId, targetId])
+}
+
+model ChannelInstruction {
+  id               Int           @id @default(autoincrement())
+  guildId          String
+  guild            GuildSettings @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  channelId        String        @unique
+  channelName      String
+  templateType     String        // "RULES", "WELCOME", "INTRODUCTIONS", "WEEKLY_GOALS", "12_WEEK_YEAR", "CUSTOM"
+  instructionText  String
+  pinnedMessageId  String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model TemplateChannel {
+  id               Int           @id @default(autoincrement())
+  guildId          String
+  guild            GuildSettings @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  channelId        String        @unique
+  channelName      String
+  templateName     String        // "INTRODUCTIONS", "WEEKLY_GOALS", "12_WEEK_YEAR", "NIGHT_CHECKIN", "TODOS"
+  requiredKeywords String        // JSON array of required headers e.g. '["Top 3 Goals","Action Plan"]'
+  isEnabled        Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model MemberBirthday {
+  id                Int      @id @default(autoincrement())
+  userId            String   @unique
+  birthMonth        Int      // 1 - 12
+  birthDay          Int      // 1 - 31
+  isPublic          Boolean  @default(true)
+  lastAnnouncedYear Int?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model CommunityEvent {
+  id          Int           @id @default(autoincrement())
+  guildId     String
+  guild       GuildSettings @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  title       String
+  description String
+  eventTime   DateTime
+  channelId   String?
+  createdBy   String
+  status      String        @default("SCHEDULED") // "SCHEDULED", "COMPLETED", "CANCELLED"
+  rsvps       EventRSVP[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model EventRSVP {
+  id        Int            @id @default(autoincrement())
+  eventId   Int
+  event     CommunityEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  status    String         @default("ATTENDING") // "ATTENDING", "MAYBE", "DECLINED"
+  createdAt DateTime       @default(now())
+
+  @@unique([eventId, userId])
+}
+
+model ModLog {
+  id           Int           @id @default(autoincrement())
+  guildId      String
+  guild        GuildSettings @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  moderatorId  String
+  targetUserId String
+  action       String        // "WARN", "TIMEOUT", "KICK", "BAN", "UNBAN", "MESSAGE_DELETE"
+  reason       String?
+  createdAt    DateTime      @default(now())
+}
+
+model Reminder {
+  id             Int            @id @default(autoincrement())
+  guildId        String?
+  guild          GuildSettings? @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  channelId      String
+  userId         String
+  message        String
+  remindAt       DateTime
+  isRecurring    Boolean        @default(false)
+  repeatInterval String?
+  completed      Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────
+// JAX: MUSIC & AMBIENCE SUITE
+// ─────────────────────────────────────────────────────────────
+model AmbiencePlaylist {
+  id          Int             @id @default(autoincrement())
+  name        String          @unique
+  category    String          // "lofi", "cafe", "rain", "nature", "classical", "piano", "jazz", "deep_focus", "white_noise", "ambient"
+  description String?
+  tracks      AmbienceTrack[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model AmbienceTrack {
+  id              Int               @id @default(autoincrement())
+  playlistId      Int
+  playlist        AmbiencePlaylist  @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  title           String
+  url             String
+  durationSeconds Int?
+  createdAt       DateTime          @default(now())
+}
