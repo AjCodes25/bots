@@ -21,8 +21,8 @@ COPY prisma ./prisma
 COPY assets ./assets
 COPY src ./src
 
-# Generate Prisma Client and compile TypeScript
-RUN npx prisma generate && npm run build
+# Generate Prisma Client (dummy URL only for build-time config) and compile TypeScript
+RUN DATABASE_URL="file:/app/data/outliers.db" npx prisma generate && npm run build
 
 # Ensure default persistent data directory exists for Railway Volume (/app/data)
 RUN mkdir -p /app/data
