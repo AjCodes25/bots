@@ -1,4 +1,5 @@
 import "dotenv/config";
+import http from "node:http";
 import { Client, GatewayIntentBits, Partials } from "discord.js";
 import { prisma } from "./database/prisma.js";
 import { registerReadyEvent } from "./events/ready.js";
@@ -134,6 +135,27 @@ async function startBot() {
       console.error("⚠️ No bots could be brought online. Please check your bot tokens in .env!");
     }
 
+    // Optional HTTP health endpoint for cloud hosts (Railway / Render / HF Spaces)
+    if (process.env.PORT) {
+      const port = parseInt(process.env.PORT, 10) || 3000;
+      healthServer = http.createServer((_req, res) => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            status: "ok",
+            bots: {
+              enzo: enzoClient?.isReady() ?? false,
+              ivy: ivyClient?.isReady() ?? false,
+              jax: jaxClient?.isReady() ?? false
+            }
+          })
+        );
+      });
+      healthServer.listen(port, "0.0.0.0", () => {
+        console.log(`🌐 Health endpoint listening on port ${port}`);
+      });
+    }
+
     // Periodic birthday check
     const activeClient = enzoClient || ivyClient || jaxClient;
     if (activeClient) {
@@ -150,8 +172,11 @@ async function startBot() {
   }
 }
 
+let healthServer: http.Server | null = null;
+
 async function shutdown() {
   console.log("Shutting down Outliers Bot Suite...");
+  if (healthServer) healthServer.close();
   if (enzoClient) enzoClient.destroy();
   if (ivyClient) ivyClient.destroy();
   if (jaxClient) jaxClient.destroy();
