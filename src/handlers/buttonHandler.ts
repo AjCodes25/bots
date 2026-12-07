@@ -4,7 +4,6 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  MessageFlags,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   UserSelectMenuBuilder,
@@ -13,6 +12,7 @@ import {
 import {
   createTaskAddModal,
   createTaskEditModal,
+  createDraftRenameModal,
   createTimerReflectionModal,
   createTimerExtendModal,
   createCustomPomodoroModal,
@@ -129,6 +129,17 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     return true;
   }
 
+  if (customId === "btn:enzo:draft_rename") {
+    const session = draftTaskSessions.get(userId);
+    const task = session?.tasks[session.selectedIndex];
+    if (!session || !task) {
+      await interaction.reply({ content: "⚠️ Select a task first.", ephemeral: true });
+      return true;
+    }
+    await interaction.showModal(createDraftRenameModal(session.selectedIndex, task.title));
+    return true;
+  }
+
   if (customId === "btn:enzo:draft_remove") {
     const session = draftTaskSessions.get(userId);
     const minRemaining = session?.mode === "edit" ? 0 : 1;
@@ -206,7 +217,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       files: []
     });
 
-    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username, { publicOnly: true });
+    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
     await interaction.followUp({
       embeds: [embed],
       components,
@@ -236,11 +247,9 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
     await interaction.deferUpdate();
 
-    const isPublicMessage = !interaction.message.flags.has(MessageFlags.Ephemeral);
-
     const result = await completeTask(taskId, userId);
     if (!result) {
-      const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username, { publicOnly: isPublicMessage });
+      const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
       await interaction.editReply({ embeds: [embed], components, files });
       await interaction.followUp({
         content: `⚠️ Task #${taskId} is no longer in the database (already completed, deleted, or cleared by a server restart). Refreshed your board!`,
@@ -249,7 +258,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       return true;
     }
 
-    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username, { publicOnly: isPublicMessage });
+    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
     await interaction.editReply({ embeds: [embed], components, files });
     await interaction.followUp({
       content: `✅ Checked off **#${taskId}: ${result.task.title}**! Streak: \`${result.streakInfo.currentStreak}d\` 🔥`,
@@ -314,8 +323,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     return true;
   }
 
-  // 3b. Enzo: Manage Tasks (Edit / Delete) -> Opens the cute Draft Card UI directly!
-  if (customId === "btn:enzo:task_manage") {
+  // 3b. Enzo: Manage Tasks (Edit / Remove) -> Opens the cute Draft Card UI directly!
+  if (customId === "btn:enzo:task_manage" || customId === "btn:enzo:task_remove") {
     await interaction.deferReply({ ephemeral: true });
     const pendingTasks = await getUserTasks(userId, "PENDING");
     if (pendingTasks.length === 0) {

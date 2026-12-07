@@ -163,6 +163,33 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     return true;
   }
 
+  // 1c. Enzo: Rename Draft Task
+  if (customId.startsWith("modal:enzo:draft_rename:")) {
+    const index = parseInt(customId.split(":")[3] ?? "", 10);
+    const session = draftTaskSessions.get(userId);
+    const task = !isNaN(index) ? session?.tasks[index] : undefined;
+    if (!session || !task) {
+      await interaction.reply({ content: "⚠️ Draft task no longer exists.", ephemeral: true });
+      return true;
+    }
+
+    const newTitle = interaction.fields.getTextInputValue("draft_new_title").trim();
+    if (!newTitle) {
+      await interaction.reply({ content: "⚠️ Task name cannot be empty.", ephemeral: true });
+      return true;
+    }
+    task.title = newTitle.slice(0, 100);
+
+    const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
+    if (interaction.isFromMessage()) {
+      await interaction.deferUpdate();
+      await interaction.editReply({ embeds: [embed], components, files });
+    } else {
+      await interaction.reply({ embeds: [embed], components, files, ephemeral: true });
+    }
+    return true;
+  }
+
   // 1b. Enzo: Edit Task Submission
   if (customId.startsWith("modal:enzo:task_edit:")) {
     const taskId = parseInt(customId.split(":")[3]!, 10);

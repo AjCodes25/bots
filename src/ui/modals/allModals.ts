@@ -78,6 +78,26 @@ export function createDraftCustomDateModal(index: number): ModalBuilder {
   return modal;
 }
 
+export function createDraftRenameModal(index: number, currentTitle: string): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId(`modal:enzo:draft_rename:${index}`)
+    .setTitle(`✏️ Edit Task #${index + 1} Name`);
+
+  const titleInput = new TextInputBuilder()
+    .setCustomId("draft_new_title")
+    .setLabel("Task Name")
+    .setStyle(TextInputStyle.Short)
+    .setValue(currentTitle.slice(0, 100))
+    .setRequired(true)
+    .setMaxLength(100);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(titleInput)
+  );
+
+  return modal;
+}
+
 export function createDraftTaskEditModal(
   index: number,
   task: { title: string; estimatedMinutes: number | null; deadlineLabel: string; priority: string }
