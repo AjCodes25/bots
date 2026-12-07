@@ -11,42 +11,39 @@ import type { Task } from "../../generated/prisma/client.js";
 // 1. ENZO (PRODUCTIVITY & FOCUS) MODALS
 // ==========================================
 
-export function createTaskAddModal(priority: string = "Medium"): ModalBuilder {
+export function createTaskAddModal(priority: string = "Medium", append: boolean = false): ModalBuilder {
   const modal = new ModalBuilder()
-    .setCustomId(`modal:enzo:task_add:${priority}`)
-    .setTitle("➕ Add Task");
+    .setCustomId(`modal:enzo:task_add:${priority}${append ? ":append" : ""}`)
+    .setTitle(append ? "➕ Add More Tasks" : "➕ Add Tasks");
 
-  const titleInput = new TextInputBuilder()
-    .setCustomId("task_title")
-    .setLabel("Task Name")
+  const task1 = new TextInputBuilder()
+    .setCustomId("task_1")
+    .setLabel("Task 1")
     .setStyle(TextInputStyle.Short)
     .setPlaceholder("e.g. Study DSA")
     .setRequired(true)
     .setMaxLength(100);
 
-  modal.addComponents(
-    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(titleInput)
-  );
-
-  return modal;
-}
-
-export function createDraftNameModal(index: number, currentTitle: string): ModalBuilder {
-  const modal = new ModalBuilder()
-    .setCustomId(`modal:enzo:draft_name:${index}`)
-    .setTitle(`✏️ Task #${index + 1} Name`);
-
-  const titleInput = new TextInputBuilder()
-    .setCustomId("draft_title")
-    .setLabel("Task Name")
+  const task2 = new TextInputBuilder()
+    .setCustomId("task_2")
+    .setLabel("Task 2 (Optional)")
     .setStyle(TextInputStyle.Short)
-    .setValue(currentTitle.slice(0, 100))
-    .setPlaceholder("e.g. Study DSA, Gym, Read 20 pages")
-    .setRequired(true)
+    .setPlaceholder("e.g. Gym")
+    .setRequired(false)
+    .setMaxLength(100);
+
+  const task3 = new TextInputBuilder()
+    .setCustomId("task_3")
+    .setLabel("Task 3 (Optional)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("e.g. Read 20 pages")
+    .setRequired(false)
     .setMaxLength(100);
 
   modal.addComponents(
-    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(titleInput)
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(task1),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(task2),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(task3)
   );
 
   return modal;
@@ -55,13 +52,13 @@ export function createDraftNameModal(index: number, currentTitle: string): Modal
 export function createDraftCustomTimerModal(index: number): ModalBuilder {
   const modal = new ModalBuilder()
     .setCustomId(`modal:enzo:draft_custom_timer:${index}`)
-    .setTitle(`⏱️ Task #${index + 1} Custom Timer`);
+    .setTitle(`⏱️ Custom Timer (Task #${index + 1})`);
 
   const timerInput = new TextInputBuilder()
-    .setCustomId("draft_timer")
+    .setCustomId("custom_timer")
     .setLabel("Duration (e.g. 20m, 1h 15m, 90)")
     .setStyle(TextInputStyle.Short)
-    .setPlaceholder("e.g. 20m or 1h 15m")
+    .setPlaceholder("e.g. 40m or 1h 15m")
     .setRequired(true)
     .setMaxLength(20);
 
@@ -72,21 +69,74 @@ export function createDraftCustomTimerModal(index: number): ModalBuilder {
   return modal;
 }
 
-export function createDraftCustomDeadlineModal(index: number): ModalBuilder {
+export function createDraftCustomDateModal(index: number): ModalBuilder {
   const modal = new ModalBuilder()
-    .setCustomId(`modal:enzo:draft_custom_deadline:${index}`)
-    .setTitle(`📅 Task #${index + 1} Custom Date`);
+    .setCustomId(`modal:enzo:draft_custom_date:${index}`)
+    .setTitle(`📅 Custom Date (Task #${index + 1})`);
 
-  const deadlineInput = new TextInputBuilder()
-    .setCustomId("draft_deadline")
-    .setLabel("Date (e.g. 2026-12-10, 5d, 2026-12-10 18:00)")
+  const dateInput = new TextInputBuilder()
+    .setCustomId("custom_date")
+    .setLabel("Date / Deadline (e.g. 2026-12-15, 5d)")
     .setStyle(TextInputStyle.Short)
-    .setPlaceholder("e.g. 2026-12-10 or 5d")
+    .setPlaceholder("e.g. 2026-12-15, 2026-12-15 18:00, or 5d")
     .setRequired(true)
     .setMaxLength(30);
 
   modal.addComponents(
-    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(deadlineInput)
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(dateInput)
+  );
+
+  return modal;
+}
+
+export function createDraftTaskEditModal(
+  index: number,
+  task: { title: string; estimatedMinutes: number | null; deadlineLabel: string; priority: string }
+): ModalBuilder {
+  const modal = new ModalBuilder()
+    .setCustomId(`modal:enzo:draft_edit_task:${index}`)
+    .setTitle(`✏️ Customize Task #${index + 1}`);
+
+  const titleInput = new TextInputBuilder()
+    .setCustomId("draft_title")
+    .setLabel("Task Title")
+    .setStyle(TextInputStyle.Short)
+    .setValue(task.title.slice(0, 100))
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const durationInput = new TextInputBuilder()
+    .setCustomId("draft_duration")
+    .setLabel("Time (e.g. 30m, 45m, 1h)")
+    .setStyle(TextInputStyle.Short)
+    .setValue(task.estimatedMinutes ? `${task.estimatedMinutes}m` : "")
+    .setPlaceholder("e.g. 30m or 1h")
+    .setRequired(false)
+    .setMaxLength(20);
+
+  const deadlineInput = new TextInputBuilder()
+    .setCustomId("draft_deadline")
+    .setLabel("Deadline (e.g. today, tomorrow, 2d)")
+    .setStyle(TextInputStyle.Short)
+    .setValue(task.deadlineLabel === "Today" ? "" : task.deadlineLabel)
+    .setPlaceholder("today, tomorrow, 2d, or today 8pm")
+    .setRequired(false)
+    .setMaxLength(30);
+
+  const priorityInput = new TextInputBuilder()
+    .setCustomId("draft_priority")
+    .setLabel("Priority (High, Medium, Low)")
+    .setStyle(TextInputStyle.Short)
+    .setValue(task.priority)
+    .setPlaceholder("High, Medium, or Low")
+    .setRequired(false)
+    .setMaxLength(15);
+
+  modal.addComponents(
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(titleInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(durationInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(deadlineInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(priorityInput)
   );
 
   return modal;

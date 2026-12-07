@@ -22,11 +22,10 @@ const COZY_PURPLE = 0x8B5CF6;
 export interface DraftTaskItem {
   title: string;
   estimatedMinutes: number | null;
-  timerLabel: string;
   deadline: Date | null;
   deadlineLabel: string;
   priority: string;
-  priorityExplicit: boolean;
+  priorityManuallySet?: boolean;
 }
 
 export interface DraftTaskSession {
@@ -36,30 +35,6 @@ export interface DraftTaskSession {
 }
 
 export const draftTaskSessions = new Map<string, DraftTaskSession>();
-
-export function createEmptyDraftTask(priority: string = "Medium"): DraftTaskItem {
-  return {
-    title: "",
-    estimatedMinutes: null,
-    timerLabel: "No timer",
-    deadline: null,
-    deadlineLabel: "No deadline",
-    priority,
-    priorityExplicit: false
-  };
-}
-
-export function createDefaultDraftSession(): DraftTaskSession {
-  return {
-    defaultPriority: "Medium",
-    selectedIndex: 0,
-    tasks: [
-      createEmptyDraftTask("Medium"),
-      createEmptyDraftTask("Medium"),
-      createEmptyDraftTask("Medium")
-    ]
-  };
-}
 
 function formatDraftPriority(priority: string): string {
   switch (priority.toLowerCase()) {
@@ -80,11 +55,11 @@ export function buildAddTasksDraftCard(
   components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
   files: AttachmentBuilder[];
 } {
-  let session = draftTaskSessions.get(userId);
-  if (!session || session.tasks.length === 0) {
-    session = createDefaultDraftSession();
-    draftTaskSessions.set(userId, session);
-  }
+  const session = draftTaskSessions.get(userId) ?? {
+    defaultPriority: "Medium",
+    selectedIndex: 0,
+    tasks: []
+  };
   if (session.selectedIndex >= session.tasks.length) {
     session.selectedIndex = Math.max(0, session.tasks.length - 1);
   }
@@ -96,23 +71,24 @@ export function buildAddTasksDraftCard(
     files.push(new AttachmentBuilder(mascotPath, { name: "enzo_mascot.png" }));
   }
 
-  const selectedIdx = session.selectedIndex;
-  const selectedTask = session.tasks[selectedIdx]!;
-
-  const taskLines = session.tasks.map((t, idx) => {
-    const pointer = idx === selectedIdx ? "👉 " : "";
-    const nameText = t.title ? `**${t.title}**` : "*(Empty — click ✏️ Edit Name)*";
-    return `${pointer}**${idx + 1}.** ☐ ${nameText}\n> ⏱️ \`${t.timerLabel}\`  •  📅 \`${t.deadlineLabel}\`  •  ${formatDraftPriority(t.priority)}`;
-  }).join("\n\n");
+  const taskLines = session.tasks.length > 0
+    ? session.tasks.map((t, idx) => {
+        const marker = idx === session.selectedIndex ? "👉" : "☐";
+        const timeText = t.estimatedMinutes ? `⏱️ \`${t.estimatedMinutes}m\`` : "⏱️ `No timer`";
+        const dueText = `📅 \`${t.deadlineLabel}\``;
+        const prioText = formatDraftPriority(t.priority);
+        return `${marker} **${idx + 1}. ${t.title}**\n> ${timeText}  •  ${dueText}  •  ${prioText}`;
+      }).join("\n\n")
+    : "*No tasks drafted yet. Click **➕ Add Task** below!*";
 
   const embed = new EmbedBuilder()
     .setColor(COZY_PURPLE)
     .setAuthor({ name: `Enzo • ${username}` })
     .setTitle("Add Tasks (All at Once)")
     .setDescription(
-      `*Pick a row below to set its name, timer, deadline, and priority ✨*\n\n` +
+      `*Add your tasks and stay productive! ✨*\n\n` +
       `${taskLines}\n\n` +
-      `⭐ **Default Priority for New Rows:** ${formatDraftPriority(session.defaultPriority)}`
+      `⭐ **Default Priority:** ${formatDraftPriority(session.defaultPriority)}`
     )
     .setFooter({ text: "💜 You've got this! 💜" });
 
@@ -120,77 +96,80 @@ export function buildAddTasksDraftCard(
     embed.setThumbnail("attachment://enzo_mascot.png");
   }
 
-  // Row 1: Select Task Row
-  const taskSelectMenu = new StringSelectMenuBuilder()
-    .setCustomId(`menu:enzo:draft_select_task:${userId}`)
-    .setPlaceholder(`Editing Task #${selectedIdx + 1}...`)
-    .addOptions(
-      session.tasks.slice(0, 25).map((t, idx) =>
-        new StringSelectMenuOptionBuilder()
-          .setLabel(`Task ${idx + 1}: ${t.title ? t.title.slice(0, 65) : "(Empty)"}`)
-          .setDescription(`${t.timerLabel} • ${t.deadlineLabel} • ${t.priority}`)
-          .setValue(idx.toString())
-          .setEmoji(idx === selectedIdx ? "👉" : "📝")
-          .setDefault(idx === selectedIdx)
-      )
-    );
+  const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
+  const selectedTask = session.tasks[session.selectedIndex];
 
-  // Row 2: Timer Dropdown for selected task
-  const timerMenu = new StringSelectMenuBuilder()
-    .setCustomId(`menu:enzo:draft_timer:${userId}`)
-    .setPlaceholder(`⏱️ Task #${selectedIdx + 1} Timer: ${selectedTask.timerLabel}`)
-    .addOptions(
-      new StringSelectMenuOptionBuilder().setLabel("No timer").setValue("none").setEmoji("⏱️"),
-      new StringSelectMenuOptionBuilder().setLabel("15 minutes").setValue("15").setEmoji("⏱️"),
-      new StringSelectMenuOptionBuilder().setLabel("25 minutes").setValue("25").setEmoji("🍅"),
-      new StringSelectMenuOptionBuilder().setLabel("30 minutes").setValue("30").setEmoji("⏱️"),
-      new StringSelectMenuOptionBuilder().setLabel("45 minutes").setValue("45").setEmoji("⏱️"),
-      new StringSelectMenuOptionBuilder().setLabel("1 hour").setValue("60").setEmoji("⏱️"),
-      new StringSelectMenuOptionBuilder().setLabel("1 hour 30 minutes").setValue("90").setEmoji("⏱️"),
-      new StringSelectMenuOptionBuilder().setLabel("Custom").setValue("custom").setEmoji("⚙️")
-    );
+  if (session.tasks.length > 0 && selectedTask) {
+    // Row 1: Select which task row to edit
+    const taskMenu = new StringSelectMenuBuilder()
+      .setCustomId(`menu:enzo:draft_select_task:${userId}`)
+      .setPlaceholder(`Editing Task #${session.selectedIndex + 1}: ${selectedTask.title.slice(0, 60)}`)
+      .addOptions(
+        session.tasks.slice(0, 25).map((t, idx) =>
+          new StringSelectMenuOptionBuilder()
+            .setLabel(`Task ${idx + 1}: ${t.title.slice(0, 75)}`)
+            .setDescription(`${t.estimatedMinutes ? `${t.estimatedMinutes}m` : "No timer"} • ${t.deadlineLabel} • ${t.priority}`)
+            .setValue(idx.toString())
+            .setEmoji(idx === session.selectedIndex ? "👉" : "📝")
+            .setDefault(idx === session.selectedIndex)
+        )
+      );
+    components.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(taskMenu));
 
-  // Row 3: Deadline Dropdown for selected task
-  const deadlineMenu = new StringSelectMenuBuilder()
-    .setCustomId(`menu:enzo:draft_deadline:${userId}`)
-    .setPlaceholder(`📅 Task #${selectedIdx + 1} Deadline: ${selectedTask.deadlineLabel}`)
-    .addOptions(
-      new StringSelectMenuOptionBuilder().setLabel("No deadline").setValue("none").setEmoji("📅"),
-      new StringSelectMenuOptionBuilder().setLabel("Today").setValue("today").setEmoji("📅"),
-      new StringSelectMenuOptionBuilder().setLabel("Tomorrow").setValue("tomorrow").setEmoji("📅"),
-      new StringSelectMenuOptionBuilder().setLabel("In 2 days").setValue("2d").setEmoji("📅"),
-      new StringSelectMenuOptionBuilder().setLabel("In 3 days").setValue("3d").setEmoji("📅"),
-      new StringSelectMenuOptionBuilder().setLabel("Custom date").setValue("custom").setEmoji("📆")
-    );
+    // Row 2: Timer dropdown for selected task
+    const timerMenu = new StringSelectMenuBuilder()
+      .setCustomId(`menu:enzo:draft_timer:${userId}`)
+      .setPlaceholder(`⏱️ Timer (Task #${session.selectedIndex + 1}): ${selectedTask.estimatedMinutes ? `${selectedTask.estimatedMinutes}m` : "No timer"}`)
+      .addOptions(
+        new StringSelectMenuOptionBuilder().setLabel("No timer").setValue("none").setEmoji("⏱️"),
+        new StringSelectMenuOptionBuilder().setLabel("15 minutes").setValue("15").setEmoji("⏱️"),
+        new StringSelectMenuOptionBuilder().setLabel("25 minutes").setValue("25").setEmoji("⏱️"),
+        new StringSelectMenuOptionBuilder().setLabel("30 minutes").setValue("30").setEmoji("⏱️"),
+        new StringSelectMenuOptionBuilder().setLabel("45 minutes").setValue("45").setEmoji("⏱️"),
+        new StringSelectMenuOptionBuilder().setLabel("1 hour").setValue("60").setEmoji("⏱️"),
+        new StringSelectMenuOptionBuilder().setLabel("1 hour 30 minutes").setValue("90").setEmoji("⏱️"),
+        new StringSelectMenuOptionBuilder().setLabel("Custom...").setValue("custom").setEmoji("⚙️")
+      );
+    components.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(timerMenu));
 
-  // Row 4: Priority Dropdown (selected task + default priority)
-  const priorityMenu = new StringSelectMenuBuilder()
-    .setCustomId(`menu:enzo:draft_priority:${userId}`)
-    .setPlaceholder(`🚩 Task #${selectedIdx + 1} Priority: ${selectedTask.priority} (Default: ${session.defaultPriority})`)
-    .addOptions(
-      new StringSelectMenuOptionBuilder().setLabel(`Task #${selectedIdx + 1}: High`).setValue("High").setEmoji("🚩"),
-      new StringSelectMenuOptionBuilder().setLabel(`Task #${selectedIdx + 1}: Medium`).setValue("Medium").setEmoji("🟡"),
-      new StringSelectMenuOptionBuilder().setLabel(`Task #${selectedIdx + 1}: Low`).setValue("Low").setEmoji("🔵"),
-      new StringSelectMenuOptionBuilder().setLabel("Default Priority: High").setValue("default:High").setEmoji("⭐"),
-      new StringSelectMenuOptionBuilder().setLabel("Default Priority: Medium").setValue("default:Medium").setEmoji("⭐"),
-      new StringSelectMenuOptionBuilder().setLabel("Default Priority: Low").setValue("default:Low").setEmoji("⭐")
-    );
+    // Row 3: Deadline dropdown for selected task
+    const deadlineMenu = new StringSelectMenuBuilder()
+      .setCustomId(`menu:enzo:draft_deadline:${userId}`)
+      .setPlaceholder(`📅 Deadline (Task #${session.selectedIndex + 1}): ${selectedTask.deadlineLabel}`)
+      .addOptions(
+        new StringSelectMenuOptionBuilder().setLabel("No deadline").setValue("none").setEmoji("📅"),
+        new StringSelectMenuOptionBuilder().setLabel("Today").setValue("today").setEmoji("📅"),
+        new StringSelectMenuOptionBuilder().setLabel("Tomorrow").setValue("tomorrow").setEmoji("📅"),
+        new StringSelectMenuOptionBuilder().setLabel("In 2 days").setValue("2d").setEmoji("📅"),
+        new StringSelectMenuOptionBuilder().setLabel("In 3 days").setValue("3d").setEmoji("📅"),
+        new StringSelectMenuOptionBuilder().setLabel("Custom date...").setValue("custom").setEmoji("🗓️")
+      );
+    components.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(deadlineMenu));
 
-  // Row 5: Action Buttons
+    // Row 4: Priority (for selected task) & Default Priority
+    const prioMenu = new StringSelectMenuBuilder()
+      .setCustomId(`menu:enzo:draft_priority:${userId}`)
+      .setPlaceholder(`🚩 Priority (Task #${session.selectedIndex + 1}): ${selectedTask.priority}`)
+      .addOptions(
+        new StringSelectMenuOptionBuilder().setLabel(`Task #${session.selectedIndex + 1}: High`).setValue("task:High").setEmoji("🚩"),
+        new StringSelectMenuOptionBuilder().setLabel(`Task #${session.selectedIndex + 1}: Medium`).setValue("task:Medium").setEmoji("🟡"),
+        new StringSelectMenuOptionBuilder().setLabel(`Task #${session.selectedIndex + 1}: Low`).setValue("task:Low").setEmoji("🔵"),
+        new StringSelectMenuOptionBuilder().setLabel("Default Priority: High (new tasks)").setValue("default:High").setEmoji("⭐"),
+        new StringSelectMenuOptionBuilder().setLabel("Default Priority: Medium (new tasks)").setValue("default:Medium").setEmoji("⭐"),
+        new StringSelectMenuOptionBuilder().setLabel("Default Priority: Low (new tasks)").setValue("default:Low").setEmoji("⭐")
+      );
+    components.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(prioMenu));
+  }
+
+  // Row 5: + Add Task | Remove | Save Tasks | Cancel
   const actionRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
     new ButtonBuilder()
-      .setCustomId(`btn:enzo:draft_edit_name:${userId}`)
-      .setLabel(`Edit Name (#${selectedIdx + 1})`)
-      .setEmoji("✏️")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:draft_add_row:${userId}`)
+      .setCustomId(`btn:enzo:draft_add_more:${userId}`)
       .setLabel("Add Task")
       .setEmoji("➕")
-      .setStyle(ButtonStyle.Secondary)
-      .setDisabled(session.tasks.length >= 25),
+      .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
-      .setCustomId(`btn:enzo:draft_remove_row:${userId}`)
+      .setCustomId(`btn:enzo:draft_remove:${userId}`)
       .setLabel("Remove")
       .setEmoji("🗑️")
       .setStyle(ButtonStyle.Secondary)
@@ -199,25 +178,17 @@ export function buildAddTasksDraftCard(
       .setCustomId(`btn:enzo:draft_save:${userId}`)
       .setLabel("Save Tasks")
       .setEmoji("✔️")
-      .setStyle(ButtonStyle.Primary),
+      .setStyle(ButtonStyle.Primary)
+      .setDisabled(session.tasks.length === 0),
     new ButtonBuilder()
       .setCustomId(`btn:enzo:draft_cancel:${userId}`)
       .setLabel("Cancel")
       .setEmoji("✖️")
       .setStyle(ButtonStyle.Secondary)
   );
+  components.push(actionRow);
 
-  return {
-    embed,
-    components: [
-      new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(taskSelectMenu),
-      new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(timerMenu),
-      new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(deadlineMenu),
-      new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(priorityMenu),
-      actionRow
-    ],
-    files
-  };
+  return { embed, components, files };
 }
 
 export function buildEnzoWelcomeCard(

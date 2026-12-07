@@ -15,9 +15,9 @@ import {
 import { completeTask, getUserTasks, deleteTask, editTask } from "../modules/tasks/taskService.js";
 import { startTaskTimer } from "../bots/enzo/modules/taskTimerService.js";
 import { updateGuildSettings, getGuildSettings } from "../services/guildService.js";
-import { createTaskAddModal, createTaskEditModal, createDraftCustomTimerModal, createDraftCustomDeadlineModal, createAnnouncementModal, createBirthdayModal } from "../ui/modals/allModals.js";
+import { createTaskAddModal, createTaskEditModal, createDraftCustomTimerModal, createDraftCustomDateModal, createAnnouncementModal, createBirthdayModal } from "../ui/modals/allModals.js";
 import { prisma } from "../database/prisma.js";
-import { buildEnzoDashboard, buildTaskEditCard, buildAddTasksDraftCard, createDefaultDraftSession, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, buildTaskEditCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import { getOrCreatePlayer, playNextTrack, FOCUS_PRESETS, resolveVoiceChannelForMember } from "../bots/jax/modules/musicService.js";
@@ -81,142 +81,117 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
     return true;
   }
 
-  // Enzo: Draft Row Selector
+  // Enzo: Draft Select Task Row
   if (customId.startsWith("menu:enzo:draft_select_task:") && interaction.isStringSelectMenu()) {
     const ownerId = customId.split(":")[3];
     if (ownerId && userId !== ownerId) {
       await interaction.reply({ content: "🔒 Only the task owner can modify this draft.", ephemeral: true });
       return true;
     }
-    await interaction.deferUpdate();
     const idx = parseInt(interaction.values[0] ?? "0", 10);
-    const session = draftTaskSessions.get(userId) ?? createDefaultDraftSession();
-    draftTaskSessions.set(userId, session);
-    if (!isNaN(idx) && idx >= 0 && idx < session.tasks.length) {
+    const session = draftTaskSessions.get(userId);
+    if (session && !isNaN(idx) && session.tasks[idx]) {
       session.selectedIndex = idx;
     }
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
-    await interaction.editReply({ embeds: [embed], components, files });
+    await interaction.update({ embeds: [embed], components, files });
     return true;
   }
 
-  // Enzo: Draft Timer Dropdown
+  // Enzo: Draft Task Timer Dropdown
   if (customId.startsWith("menu:enzo:draft_timer:") && interaction.isStringSelectMenu()) {
     const ownerId = customId.split(":")[3];
     if (ownerId && userId !== ownerId) {
       await interaction.reply({ content: "🔒 Only the task owner can modify this draft.", ephemeral: true });
       return true;
     }
-    const session = draftTaskSessions.get(userId) ?? createDefaultDraftSession();
-    draftTaskSessions.set(userId, session);
-    const idx = session.selectedIndex;
-    const task = session.tasks[idx];
-    if (!task) return true;
-
-    const val = interaction.values[0] ?? "none";
-    if (val === "custom") {
-      await interaction.showModal(createDraftCustomTimerModal(idx));
+    const session = draftTaskSessions.get(userId);
+    const task = session?.tasks[session.selectedIndex];
+    if (!session || !task) {
+      await interaction.reply({ content: "⚠️ Draft task not found.", ephemeral: true });
       return true;
     }
-
-    await interaction.deferUpdate();
-    if (val === "none") {
-      task.estimatedMinutes = null;
-      task.timerLabel = "No timer";
-    } else {
-      const mins = parseInt(val, 10);
-      task.estimatedMinutes = isNaN(mins) ? null : mins;
-      const labels: Record<string, string> = {
-        "15": "15m",
-        "25": "25m",
-        "30": "30m",
-        "45": "45m",
-        "60": "1h",
-        "90": "1h 30m"
-      };
-      task.timerLabel = labels[val] ?? `${mins}m`;
+    const val = interaction.values[0] ?? "none";
+    if (val === "custom") {
+      await interaction.showModal(createDraftCustomTimerModal(session.selectedIndex));
+      return true;
     }
-
+    task.estimatedMinutes = val === "none" ? null : parseInt(val, 10);
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
-    await interaction.editReply({ embeds: [embed], components, files });
+    await interaction.update({ embeds: [embed], components, files });
     return true;
   }
 
-  // Enzo: Draft Deadline Dropdown
+  // Enzo: Draft Task Deadline Dropdown
   if (customId.startsWith("menu:enzo:draft_deadline:") && interaction.isStringSelectMenu()) {
     const ownerId = customId.split(":")[3];
     if (ownerId && userId !== ownerId) {
       await interaction.reply({ content: "🔒 Only the task owner can modify this draft.", ephemeral: true });
       return true;
     }
-    const session = draftTaskSessions.get(userId) ?? createDefaultDraftSession();
-    draftTaskSessions.set(userId, session);
-    const idx = session.selectedIndex;
-    const task = session.tasks[idx];
-    if (!task) return true;
-
-    const val = interaction.values[0] ?? "none";
-    if (val === "custom") {
-      await interaction.showModal(createDraftCustomDeadlineModal(idx));
+    const session = draftTaskSessions.get(userId);
+    const task = session?.tasks[session.selectedIndex];
+    if (!session || !task) {
+      await interaction.reply({ content: "⚠️ Draft task not found.", ephemeral: true });
       return true;
     }
-
-    await interaction.deferUpdate();
+    const val = interaction.values[0] ?? "none";
+    if (val === "custom") {
+      await interaction.showModal(createDraftCustomDateModal(session.selectedIndex));
+      return true;
+    }
     const now = new Date();
-    const endOfDay = (daysAhead: number) =>
-      new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead, 23, 59, 0);
-
     if (val === "none") {
       task.deadline = null;
       task.deadlineLabel = "No deadline";
     } else if (val === "today") {
-      task.deadline = endOfDay(0);
+      task.deadline = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 0);
       task.deadlineLabel = "Today";
     } else if (val === "tomorrow") {
-      task.deadline = endOfDay(1);
+      task.deadline = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 23, 59, 0);
       task.deadlineLabel = "Tomorrow";
     } else if (val === "2d") {
-      task.deadline = endOfDay(2);
+      task.deadline = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2, 23, 59, 0);
       task.deadlineLabel = "In 2 days";
     } else if (val === "3d") {
-      task.deadline = endOfDay(3);
+      task.deadline = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3, 23, 59, 0);
       task.deadlineLabel = "In 3 days";
     }
-
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
-    await interaction.editReply({ embeds: [embed], components, files });
+    await interaction.update({ embeds: [embed], components, files });
     return true;
   }
 
-  // Enzo: Draft Priority Dropdown (Task Priority + Default Priority)
+  // Enzo: Draft Task Priority & Default Priority Dropdown
   if (customId.startsWith("menu:enzo:draft_priority:") && interaction.isStringSelectMenu()) {
     const ownerId = customId.split(":")[3];
     if (ownerId && userId !== ownerId) {
       await interaction.reply({ content: "🔒 Only the task owner can modify this draft.", ephemeral: true });
       return true;
     }
-    await interaction.deferUpdate();
-    const session = draftTaskSessions.get(userId) ?? createDefaultDraftSession();
-    draftTaskSessions.set(userId, session);
-    const idx = session.selectedIndex;
-    const task = session.tasks[idx];
-
-    const val = interaction.values[0] ?? "Medium";
+    const session = draftTaskSessions.get(userId);
+    if (!session) {
+      await interaction.reply({ content: "⚠️ Draft session expired.", ephemeral: true });
+      return true;
+    }
+    const val = interaction.values[0] ?? "task:Medium";
     if (val.startsWith("default:")) {
-      const newDefault = val.split(":")[1] || "Medium";
+      const newDefault = val.replace("default:", "");
       session.defaultPriority = newDefault;
       for (const t of session.tasks) {
-        if (!t.priorityExplicit) {
+        if (!t.priorityManuallySet) {
           t.priority = newDefault;
         }
       }
-    } else if (task) {
-      task.priority = val;
-      task.priorityExplicit = true;
+    } else if (val.startsWith("task:")) {
+      const task = session.tasks[session.selectedIndex];
+      if (task) {
+        task.priority = val.replace("task:", "");
+        task.priorityManuallySet = true;
+      }
     }
-
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
-    await interaction.editReply({ embeds: [embed], components, files });
+    await interaction.update({ embeds: [embed], components, files });
     return true;
   }
 
