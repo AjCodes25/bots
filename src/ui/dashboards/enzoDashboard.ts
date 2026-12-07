@@ -25,94 +25,52 @@ export async function buildEnzoDashboard(
     getUserProfile(userId)
   ]);
 
-  const embed = new EmbedBuilder()
-    .setColor(activeTimer ? THEME.SUCCESS : THEME.PRIMARY)
-    .setAuthor({
-      name: `Enzo Productivity Hub • ${username}`,
-      iconURL: undefined
-    })
-    .setTitle("⚡ Personal Productivity & Focus Dashboard")
-    .setFooter({ text: "Enzo • Personal Productivity, Focus Timers & Quiet Rooms" })
-    .setTimestamp();
+  const COZY_PURPLE = 0x8B5CF6;
 
-  // Active Timer Status Banner
+  const embed = new EmbedBuilder()
+    .setColor(activeTimer ? THEME.SUCCESS : COZY_PURPLE)
+    .setTitle("📅 Today's Tasks")
+    .setFooter({
+      text: profile.currentStreak > 0
+        ? `You've got this! 💪 • 🔥 ${profile.currentStreak}d streak • ✅ ${completedTasks.length} done`
+        : "You've got this! 💪"
+    });
+
+  const sections: string[] = [];
+
+  // Compact Active Timer banner (only when running)
   if (activeTimer) {
     const startedTimestamp = Math.floor(activeTimer.startedAt.getTime() / 1000);
     const estMinutes = activeTimer.task?.estimatedMinutes ?? 25;
-    const targetTimestamp = startedTimestamp + estMinutes * 60;
     const elapsedSeconds = Math.max(0, Math.floor((Date.now() - activeTimer.startedAt.getTime()) / 1000));
     const taskTitle = activeTimer.task ? activeTimer.task.title : activeTimer.label;
     const progressBar = renderProgressBar(elapsedSeconds, estMinutes * 60);
 
-    embed.setDescription(
-      `>>> 🟢 **ACTIVE TIMER RUNNING • LIVE CLOCK**\n` +
-      `🎯 **Task:** **${taskTitle}**\n` +
-      `🕒 **Started At:** <t:${startedTimestamp}:t> (<t:${startedTimestamp}:T>)\n` +
-      `⏳ **Live Elapsed Clock:** <t:${startedTimestamp}:R>\n` +
-      `🏁 **Target Finish:** <t:${targetTimestamp}:t> (<t:${targetTimestamp}:R>)\n` +
-      `📊 **Session Progress:** ${progressBar}\n\n` +
-      `*Live countdown & countup update in real time in your Discord app!*`
-    );
-  } else {
-    embed.setDescription(
-      `>>> 👋 Welcome to your private productivity hub! Check off tasks, track time against goals, or start a Pomodoro session.`
+    sections.push(
+      `🟢 **Focusing:** **${taskTitle}** • <t:${startedTimestamp}:R>\n${progressBar}`
     );
   }
 
-  // Stats Grid
-  embed.addFields(
-    {
-      name: "📋 Pending Tasks",
-      value: `\`${pendingTasks.length}\` tasks`,
-      inline: true
-    },
-    {
-      name: "✅ Completed Today",
-      value: `\`${completedTasks.length}\` tasks`,
-      inline: true
-    },
-    {
-      name: "🔥 Current Streak",
-      value: `\`${profile.currentStreak}\` days (Best: \`${profile.longestStreak}\`d)`,
-      inline: true
-    },
-    {
-      name: "⏱️ Tracked Today",
-      value: `\`${trackedHours.todayFormatted}\` (\`${trackedHours.weekFormatted}\` this week)`,
-      inline: true
-    },
-    {
-      name: "🎯 Focus Level",
-      value: activeTimer ? "🟢 `Deep Work Active`" : "⚪ `Idle / Ready`",
-      inline: true
-    },
-    {
-      name: "🌙 Daily Check-In",
-      value: profile.lastActiveDate ? "🟢 `Logged`" : "🟡 `Pending Tonight`",
-      inline: true
-    }
-  );
-
-  // List preview (top 10 pending tasks with checkboxes)
+  // Clean checklist (up to 10 pending tasks)
   if (pendingTasks.length > 0) {
-    const previewList = pendingTasks.slice(0, 10).map(t => {
-      const deadlineText = t.deadline ? `<t:${Math.floor(t.deadline.getTime() / 1000)}:R>` : "`No deadline`";
-      const estText = t.estimatedMinutes ? `\`${t.estimatedMinutes}m\`` : "";
-      return `☐ **#${t.id}: ${t.title}** — ${formatPriority(t.priority)}${estText ? ` ${estText}` : ""} (due ${deadlineText})`;
+    const taskLines = pendingTasks.slice(0, 10).map(t => {
+      const extras: string[] = [];
+      if (t.estimatedMinutes) extras.push(`\`${t.estimatedMinutes}m\``);
+      if (t.deadline) extras.push(`due <t:${Math.floor(t.deadline.getTime() / 1000)}:R>`);
+      const suffix = extras.length > 0 ? ` — ${extras.join(" • ")}` : "";
+      return `☐ **${t.title}**${suffix}`;
     }).join("\n");
 
-    embed.addFields({
-      name: `📝 Active To-Do List (${Math.min(10, pendingTasks.length)} of ${pendingTasks.length})`,
-      value: previewList + (pendingTasks.length > 10 ? `\n*+${pendingTasks.length - 10} more tasks...*` : ""),
-      inline: false
-    });
+    const overflowNote = pendingTasks.length > 10
+      ? `\n*+${pendingTasks.length - 10} more tasks...*`
+      : "";
+
+    sections.push(taskLines + overflowNote);
   } else {
-    embed.addFields({
-      name: "📝 Active To-Do List",
-      value: "🎉 *All caught up! No pending tasks. Click **➕ Add Tasks** below to schedule something new.*",
-      inline: false
-    });
+    sections.push("✨ *All caught up! No pending tasks.*\nClick **➕ Add Tasks** below to add some.");
   }
+
+  embed.setDescription(sections.join("\n\n"));
 
   const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
 
@@ -160,7 +118,7 @@ export async function buildEnzoDashboard(
     new ButtonBuilder()
       .setCustomId("btn:enzo:task_add")
       .setLabel("➕ Add Tasks")
-      .setStyle(ButtonStyle.Success)
+      .setStyle(ButtonStyle.Primary)
   );
 
   if (activeTimer) {
