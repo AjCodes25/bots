@@ -75,12 +75,44 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     return true;
   }
 
-  // 2. Enzo: Task Add: Priority Select Dropdown
+  // 2. Enzo: Open Bulk Add Tasks Modal directly
   if (customId === "btn:enzo:task_add" || customId === "panel_task_add") {
-    const { content, components } = buildPrioritySelectCard();
-    await interaction.reply({
-      content,
-      components,
+    await interaction.showModal(createTaskAddModal("Medium"));
+    return true;
+  }
+
+  // 2b. Enzo: Clickable Task Checkbox Toggle
+  if (customId.startsWith("btn:enzo:check_")) {
+    const parts = customId.split("_");
+    const taskId = parseInt(parts[1] ?? "", 10);
+    const ownerId = parts[2];
+
+    if (ownerId && userId !== ownerId) {
+      await interaction.reply({
+        content: "⚠️ You cannot check off another member's task! Run `/enzo` to manage your own tasks.",
+        ephemeral: true
+      });
+      return true;
+    }
+
+    if (isNaN(taskId)) {
+      await interaction.reply({ content: "⚠️ Invalid task ID.", ephemeral: true });
+      return true;
+    }
+
+    const result = await completeTask(taskId, userId);
+    if (!result) {
+      await interaction.reply({
+        content: `⚠️ Could not complete task #${taskId}. It may already be completed or deleted.`,
+        ephemeral: true
+      });
+      return true;
+    }
+
+    const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.update({ embeds: [embed], components });
+    await interaction.followUp({
+      content: `✅ Checked off **#${taskId}: ${result.task.title}**! Streak: \`${result.streakInfo.currentStreak}d\` 🔥`,
       ephemeral: true
     });
     return true;

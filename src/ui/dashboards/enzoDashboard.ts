@@ -93,56 +93,73 @@ export async function buildEnzoDashboard(
     }
   );
 
-  // List preview (top 5 pending tasks)
+  // List preview (top 10 pending tasks with checkboxes)
   if (pendingTasks.length > 0) {
-    const previewList = pendingTasks.slice(0, 5).map(t => {
+    const previewList = pendingTasks.slice(0, 10).map(t => {
       const deadlineText = t.deadline ? `<t:${Math.floor(t.deadline.getTime() / 1000)}:R>` : "`No deadline`";
       const estText = t.estimatedMinutes ? `\`${t.estimatedMinutes}m\`` : "";
-      return `• **#${t.id}: ${t.title}** — ${formatPriority(t.priority)} ${estText} (due ${deadlineText})`;
+      return `☐ **#${t.id}: ${t.title}** — ${formatPriority(t.priority)}${estText ? ` ${estText}` : ""} (due ${deadlineText})`;
     }).join("\n");
 
     embed.addFields({
-      name: `📝 Active To-Do List (${Math.min(5, pendingTasks.length)} of ${pendingTasks.length})`,
-      value: previewList + (pendingTasks.length > 5 ? `\n*+${pendingTasks.length - 5} more tasks...*` : ""),
+      name: `📝 Active To-Do List (${Math.min(10, pendingTasks.length)} of ${pendingTasks.length})`,
+      value: previewList + (pendingTasks.length > 10 ? `\n*+${pendingTasks.length - 10} more tasks...*` : ""),
       inline: false
     });
   } else {
     embed.addFields({
       name: "📝 Active To-Do List",
-      value: "🎉 *All caught up! No pending tasks. Click **➕ Add Task** below to schedule something new.*",
+      value: "🎉 *All caught up! No pending tasks. Click **➕ Add Tasks** below to schedule something new.*",
       inline: false
     });
   }
 
   const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
 
-  // Component 1: Task Checklist Dropdown (if pending tasks exist)
+  // Component 1 & 2: Clickable Checkbox Buttons (up to 10 tasks across 2 rows of 5)
   if (pendingTasks.length > 0) {
-    const checklistOptions = pendingTasks.slice(0, 25).map(t =>
-      new StringSelectMenuOptionBuilder()
-        .setLabel(`#${t.id}: ${t.title.slice(0, 80)}`)
-        .setDescription(`Priority: ${t.priority} | Est: ${t.estimatedMinutes ?? 0}m`)
-        .setValue(t.id.toString())
-        .setEmoji("☑️")
-    );
+    const checkboxTasks = pendingTasks.slice(0, 10);
+    for (let i = 0; i < checkboxTasks.length; i += 5) {
+      const chunk = checkboxTasks.slice(i, i + 5);
+      const checkboxRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+        chunk.map(t =>
+          new ButtonBuilder()
+            .setCustomId(`btn:enzo:check_${t.id}_${userId}`)
+            .setLabel(`☐ ${t.title.slice(0, 75)}`)
+            .setStyle(ButtonStyle.Secondary)
+        )
+      );
+      components.push(checkboxRow);
+    }
 
-    const checklistMenu = new StringSelectMenuBuilder()
-      .setCustomId(`menu:enzo:checklist:${userId}`)
-      .setPlaceholder("☑️ Select task(s) to mark as COMPLETED...")
-      .setMinValues(1)
-      .setMaxValues(Math.min(pendingTasks.length, 25))
-      .addOptions(checklistOptions);
+    // Overflow dropdown if there are more than 10 pending tasks (stays within Discord's 5-row limit)
+    if (pendingTasks.length > 10) {
+      const checklistOptions = pendingTasks.slice(0, 25).map(t =>
+        new StringSelectMenuOptionBuilder()
+          .setLabel(`#${t.id}: ${t.title.slice(0, 80)}`)
+          .setDescription(`Priority: ${t.priority} | Est: ${t.estimatedMinutes ?? 0}m`)
+          .setValue(t.id.toString())
+          .setEmoji("☑️")
+      );
 
-    components.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(checklistMenu));
+      const checklistMenu = new StringSelectMenuBuilder()
+        .setCustomId(`menu:enzo:checklist:${userId}`)
+        .setPlaceholder("☑️ Bulk check off tasks (11+ tasks)...")
+        .setMinValues(1)
+        .setMaxValues(Math.min(pendingTasks.length, 25))
+        .addOptions(checklistOptions);
+
+      components.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(checklistMenu));
+    }
   }
 
-  // Component 2: Primary Task & Timer Action Buttons
+  // Component 3: Primary Task & Timer Action Buttons
   const row2 = new ActionRowBuilder<MessageActionRowComponentBuilder>();
 
   row2.addComponents(
     new ButtonBuilder()
       .setCustomId("btn:enzo:task_add")
-      .setLabel("➕ Add Task (Popup)")
+      .setLabel("➕ Add Tasks")
       .setStyle(ButtonStyle.Success)
   );
 

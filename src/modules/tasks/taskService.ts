@@ -73,6 +73,103 @@ export function parseDeadlineInput(input: string): Date | null {
   return null;
 }
 
+/**
+ * Parses a duration string like "45m", "1h", "1h 30m", or "90" into minutes.
+ */
+export function parseDurationInput(input: string): number | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  const hoursMatch = trimmed.match(/(\d+)\s*h(?:r|rs|our|ours)?/i);
+  const minsMatch = trimmed.match(/(\d+)\s*m(?:in|ins|inute|inutes)?/i);
+  if (hoursMatch || minsMatch) {
+    const hours = hoursMatch ? parseInt(hoursMatch[1]!, 10) : 0;
+    const mins = minsMatch ? parseInt(minsMatch[1]!, 10) : 0;
+    const total = hours * 60 + mins;
+    return total > 0 ? total : null;
+  }
+
+  const plainNum = trimmed.match(/^(\d+)$/);
+  if (plainNum) {
+    const val = parseInt(plainNum[1]!, 10);
+    return val > 0 ? val : null;
+  }
+
+  return null;
+}
+
+export function normalizePriority(input?: string | null, fallback: string = "Medium"): string {
+  const val = input?.trim().toLowerCase();
+  if (val === "high" || val === "h") return "High";
+  if (val === "low" || val === "l") return "Low";
+  if (val === "medium" || val === "med" || val === "m") return "Medium";
+  return fallback;
+}
+
+export interface ParsedTaskLine {
+  title: string;
+  priority: string;
+  estimatedMinutes: number | null;
+  deadline: Date | null;
+}
+
+/**
+ * Parses multi-line task input into individual tasks.
+ * Supports optional pipe-separated metadata per line: "Title | 45m | High | today 6pm"
+ */
+export function parseBulkTaskLines(
+  rawInput: string,
+  defaults: { priority: string; estimatedMinutes: number | null; deadline: Date | null }
+): ParsedTaskLine[] {
+  const lines = rawInput
+    .split(/\r?\n/)
+    .map(line =>
+      line
+        .trim()
+        .replace(/^(?:[-*•]\s+|\[\s*[xX ]?\s*\]\s+|\d+[.)]\s+)/, "")
+        .trim()
+    )
+    .filter(Boolean);
+
+  return lines.map(line => {
+    if (!line.includes("|")) {
+      return {
+        title: line.slice(0, 100),
+        priority: defaults.priority,
+        estimatedMinutes: defaults.estimatedMinutes,
+        deadline: defaults.deadline
+      };
+    }
+
+    const parts = line.split("|").map(p => p.trim()).filter(Boolean);
+    const title = (parts[0] ?? line).slice(0, 100);
+    let priority = defaults.priority;
+    let estimatedMinutes = defaults.estimatedMinutes;
+    let deadline = defaults.deadline;
+
+    for (const seg of parts.slice(1)) {
+      const lower = seg.toLowerCase();
+      if (["high", "medium", "med", "low"].includes(lower)) {
+        priority = normalizePriority(seg, priority);
+        continue;
+      }
+      if (/^\d+\s*(?:m|min|mins|h|hr|hrs)?(?:\s*\d+\s*(?:m|min|mins))?$/i.test(seg)) {
+        const parsedDur = parseDurationInput(seg);
+        if (parsedDur !== null) {
+          estimatedMinutes = parsedDur;
+          continue;
+        }
+      }
+      const parsedDate = parseDeadlineInput(seg);
+      if (parsedDate) {
+        deadline = parsedDate;
+      }
+    }
+
+    return { title, priority, estimatedMinutes, deadline };
+  });
+}
+
 export async function createTask(params: {
   userId: string;
   guildId?: string | null;

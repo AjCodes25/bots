@@ -14,42 +14,52 @@ import type { Task } from "../../generated/prisma/client.js";
 export function createTaskAddModal(priority: string = "Medium"): ModalBuilder {
   const modal = new ModalBuilder()
     .setCustomId(`modal:enzo:task_add:${priority}`)
-    .setTitle(`➕ Add Task (${priority} Priority)`);
+    .setTitle("➕ Add Tasks (All at Once)");
 
-  const titleInput = new TextInputBuilder()
+  const tasksInput = new TextInputBuilder()
     .setCustomId("task_title")
-    .setLabel("Task Title")
-    .setStyle(TextInputStyle.Short)
-    .setPlaceholder("e.g. Finish Calculus Chapter 3 exercises")
+    .setLabel("Tasks (one per line)")
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder("Study DSA\nGym | 1h | High\nRead 20 pages | 30m | today 8pm")
     .setRequired(true)
-    .setMaxLength(100);
+    .setMaxLength(1500);
+
+  const priorityInput = new TextInputBuilder()
+    .setCustomId("task_priority")
+    .setLabel("Default Priority (High, Medium, Low)")
+    .setStyle(TextInputStyle.Short)
+    .setValue(priority)
+    .setPlaceholder("High, Medium, or Low")
+    .setRequired(false)
+    .setMaxLength(15);
 
   const durationInput = new TextInputBuilder()
     .setCustomId("task_duration")
-    .setLabel("Estimated Time (e.g. 45m, 1h 30m, 90)")
+    .setLabel("Default Est. Time (e.g. 45m, 1h)")
     .setStyle(TextInputStyle.Short)
-    .setPlaceholder("e.g. 45m or 1h (leave blank if unsure)")
+    .setPlaceholder("e.g. 45m or 1h (optional)")
     .setRequired(false)
     .setMaxLength(20);
 
   const deadlineInput = new TextInputBuilder()
     .setCustomId("task_deadline")
-    .setLabel("Deadline (e.g. today 6pm, tomorrow, 2d)")
+    .setLabel("Default Deadline (e.g. today 6pm, 2d)")
     .setStyle(TextInputStyle.Short)
-    .setPlaceholder("e.g. today 5pm, tomorrow, Friday")
+    .setPlaceholder("e.g. today 6pm, tomorrow, 2d (optional)")
     .setRequired(false)
     .setMaxLength(30);
 
   const notesInput = new TextInputBuilder()
     .setCustomId("task_notes")
-    .setLabel("Notes or Subtasks (Optional)")
-    .setStyle(TextInputStyle.Paragraph)
-    .setPlaceholder("Any extra details, reference links or checklists...")
+    .setLabel("Shared Notes (Optional)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("Optional notes applied to these tasks...")
     .setRequired(false)
-    .setMaxLength(500);
+    .setMaxLength(300);
 
   modal.addComponents(
-    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(titleInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(tasksInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(priorityInput),
     new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(durationInput),
     new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(deadlineInput),
     new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(notesInput)

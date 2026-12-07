@@ -4,7 +4,16 @@ import {
   type TextChannel,
   PermissionFlagsBits
 } from "discord.js";
-import { createTask, editTask, parseDeadlineInput, formatCategory, formatPriority } from "../modules/tasks/taskService.js";
+import {
+  createTask,
+  editTask,
+  parseDeadlineInput,
+  parseDurationInput,
+  normalizePriority,
+  parseBulkTaskLines,
+  formatCategory,
+  formatPriority
+} from "../modules/tasks/taskService.js";
 import { saveNightCheckin } from "../modules/checkins/checkinService.js";
 import { recordDailyTaskActivity } from "../modules/users/userService.js";
 import { updateGuildSettings, getGuildSettings } from "../services/guildService.js";
@@ -35,62 +44,79 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     }
   }
 
-  // 1. Enzo: Add Task
+  // 1. Enzo: Add Task(s) (Supports single or multi-line bulk add)
   if (customId.startsWith("modal:enzo:task_add") || customId === "modal_task_add") {
-    const title = interaction.fields.fields.has("task_title")
+    const rawTasks = interaction.fields.fields.has("task_title")
       ? interaction.fields.getTextInputValue("task_title")
       : interaction.fields.getTextInputValue("modal_task_title");
     const deadlineStr = interaction.fields.fields.has("task_deadline")
       ? interaction.fields.getTextInputValue("task_deadline")
       : (interaction.fields.fields.has("modal_task_deadline") ? interaction.fields.getTextInputValue("modal_task_deadline") : "");
     const priorityFromId = customId.split(":")[3];
-    const priority = priorityFromId || (interaction.fields.fields.has("task_priority")
+    const rawPriority = interaction.fields.fields.has("task_priority")
       ? interaction.fields.getTextInputValue("task_priority")
-      : (interaction.fields.fields.has("modal_task_priority") ? interaction.fields.getTextInputValue("modal_task_priority") : "Medium"));
+      : (interaction.fields.fields.has("modal_task_priority") ? interaction.fields.getTextInputValue("modal_task_priority") : priorityFromId);
+    const priority = normalizePriority(rawPriority, priorityFromId || "Medium");
     const notes = interaction.fields.fields.has("task_notes")
-      ? interaction.fields.getTextInputValue("task_notes")
-      : (interaction.fields.fields.has("modal_task_notes") ? interaction.fields.getTextInputValue("modal_task_notes") : undefined);
+      ? interaction.fields.getTextInputValue("task_notes").trim() || undefined
+      : (interaction.fields.fields.has("modal_task_notes") ? interaction.fields.getTextInputValue("modal_task_notes").trim() || undefined : undefined);
     const durationStr = interaction.fields.fields.has("task_duration")
       ? interaction.fields.getTextInputValue("task_duration")
       : "";
 
-    let deadline: Date | null = null;
-    if (deadlineStr && deadlineStr.trim()) {
-      deadline = parseDeadlineInput(deadlineStr);
-    }
+    const defaultDeadline = deadlineStr.trim() ? parseDeadlineInput(deadlineStr) : null;
+    const defaultMinutes = durationStr.trim() ? parseDurationInput(durationStr) : null;
 
-    let estimatedMinutes: number | null = null;
-    if (durationStr) {
-      const match = durationStr.match(/(\d+)\s*(m|h)?/i);
-      if (match) {
-        const val = parseInt(match[1]!, 10);
-        const unit = match[2]?.toLowerCase();
-        estimatedMinutes = unit === "h" ? val * 60 : val;
-      }
-    }
-
-    const task = await createTask({
-      userId,
-      guildId,
-      title,
+    const parsedTasks = parseBulkTaskLines(rawTasks, {
       priority,
-      category: "Personal",
-      deadline,
-      estimatedMinutes,
-      description: notes
+      estimatedMinutes: defaultMinutes,
+      deadline: defaultDeadline
     });
+
+    if (parsedTasks.length === 0) {
+      await interaction.reply({
+        content: "⚠️ Please enter at least one valid task.",
+        ephemeral: true
+      });
+      return true;
+    }
+
+    const createdTasks = [];
+    for (const item of parsedTasks) {
+      const created = await createTask({
+        userId,
+        guildId,
+        title: item.title,
+        priority: item.priority,
+        category: "Personal",
+        deadline: item.deadline,
+        estimatedMinutes: item.estimatedMinutes,
+        description: notes
+      });
+      createdTasks.push(created);
+    }
 
     // Provide immediate confirmation + updated Enzo dashboard
     const { embed: dashEmbed, components: dashComponents } = await buildEnzoDashboard(userId, interaction.user.username);
 
+    const summaryLines = createdTasks.slice(0, 15).map(t => {
+      const est = t.estimatedMinutes ? ` \`${t.estimatedMinutes}m\`` : "";
+      const due = t.deadline ? ` • <t:${Math.floor(t.deadline.getTime() / 1000)}:R>` : "";
+      return `☐ **#${t.id}: ${t.title}** — ${formatPriority(t.priority)}${est}${due}`;
+    }).join("\n");
+
     const confirmationEmbed = new EmbedBuilder()
       .setColor(THEME.SUCCESS)
-      .setTitle("✅ Task Added Successfully")
-      .setDescription(`>>> 📌 **#${task.id}: ${task.title}**\nPriority: ${formatPriority(task.priority)} | Est: \`${task.estimatedMinutes ?? 0}m\` | Due: ${task.deadline ? `<t:${Math.floor(task.deadline.getTime() / 1000)}:R>` : "`None`"}`)
+      .setTitle(createdTasks.length === 1 ? "✅ Task Added Successfully" : `✅ Added ${createdTasks.length} Tasks`)
+      .setDescription(
+        summaryLines + (createdTasks.length > 15 ? `\n*+${createdTasks.length - 15} more tasks added...*` : "")
+      )
       .setTimestamp();
 
     await interaction.reply({
-      content: `🎉 Task **#${task.id}** created with **${formatPriority(task.priority)}**! Here is your updated dashboard:`,
+      content: createdTasks.length === 1
+        ? `🎉 Task **#${createdTasks[0]!.id}** created! Here is your updated dashboard:`
+        : `🎉 Added **${createdTasks.length} tasks** all at once! Here is your updated dashboard:`,
       embeds: [confirmationEmbed, dashEmbed],
       components: dashComponents,
       ephemeral: true
