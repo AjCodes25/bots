@@ -1,6 +1,5 @@
 import type { BotCommand } from "../types/command.js";
 import { pingCommand } from "./ping.js";
-import { helpCommand } from "./help.js";
 import { infoCommand } from "./info.js";
 import { welcomeCommand } from "./welcome.js";
 import { antiSpamCommand } from "./antispam.js";
@@ -65,7 +64,6 @@ export const jaxCommands: BotCommand[] = [
 export const coreCommands: BotCommand[] = [
   menuCommand,
   pingCommand,
-  helpCommand,
   infoCommand,
   remindCommand
 ];
