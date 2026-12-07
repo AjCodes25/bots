@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import {
   EmbedBuilder,
   ActionRowBuilder,
@@ -5,6 +7,7 @@ import {
   ButtonStyle,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
+  AttachmentBuilder,
   type MessageActionRowComponentBuilder
 } from "discord.js";
 import { getUserTasks, formatPriority } from "../../modules/tasks/taskService.js";
@@ -15,6 +18,71 @@ import { getUserProfile } from "../../modules/users/userService.js";
 import { THEME, renderProgressBar } from "../../utils/theme.js";
 
 const COZY_PURPLE = 0x8B5CF6;
+
+export function buildEnzoWelcomeCard(
+  userId: string,
+  username: string
+): {
+  embed: EmbedBuilder;
+  components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
+  files: AttachmentBuilder[];
+} {
+  const mascotPath = path.join(process.cwd(), "assets", "images", "enzo_mascot.png");
+  const files: AttachmentBuilder[] = [];
+  const hasMascot = fs.existsSync(mascotPath);
+
+  if (hasMascot) {
+    files.push(new AttachmentBuilder(mascotPath, { name: "enzo_mascot.png" }));
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(COZY_PURPLE)
+    .setAuthor({ name: `Enzo • ${username}` })
+    .setTitle("⚡ Welcome to Enzo!")
+    .setDescription("Your simple productivity companion ✨\n\nHere are some commands:")
+    .addFields(
+      { name: "☑️  Add Tasks", value: "Add tasks all at once", inline: true },
+      { name: "📅  Today's Tasks", value: "View today's tasks", inline: true },
+      { name: "\u200b", value: "\u200b", inline: true },
+      { name: "✔️  Check Off", value: "Mark a task complete", inline: true },
+      { name: "⏱️  Focus", value: "Start a Pomodoro session", inline: true }
+    )
+    .setFooter({ text: "Enzo • Stay productive! 💜" });
+
+  if (hasMascot) {
+    embed.setThumbnail("attachment://enzo_mascot.png");
+  }
+
+  const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:task_add:${userId}`)
+      .setLabel("Add Tasks")
+      .setEmoji("☑️")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:jump:enzo:${userId}`)
+      .setLabel("Today's Tasks")
+      .setEmoji("📅")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:quick_check:${userId}`)
+      .setLabel("Check Off")
+      .setEmoji("✔️")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:view_clock:${userId}`)
+      .setLabel("Focus")
+      .setEmoji("⏱️")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:pomo_25_5:${userId}`)
+      .setLabel("Let's Focus!")
+      .setEmoji("✨")
+      .setStyle(ButtonStyle.Primary)
+  );
+
+  return { embed, components: [row], files };
+}
 
 function computeTaskElapsedSeconds(session: { status: string; accumulatedSeconds: number; lastResumedAt: Date }): number {
   if (session.status !== "RUNNING") return session.accumulatedSeconds;
@@ -214,6 +282,10 @@ export async function buildEnzoDashboard(
     new ButtonBuilder()
       .setCustomId(`btn:enzo:night_checkin:${userId}`)
       .setLabel("🌙 Check-In")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:home:${userId}`)
+      .setLabel("🏠 Home")
       .setStyle(ButtonStyle.Secondary)
   );
 
