@@ -1,7 +1,62 @@
 import { prisma } from "../../../database/prisma.js";
 import type { Task, TimerSession } from "../../../generated/prisma/client.js";
 import { checkAndAwardMilestones } from "./milestoneService.js";
+import { buildTimerCompletionPayload } from "../../../modules/study/studyService.js";
 import type { Client } from "discord.js";
+
+const activeTaskTimerAlerts = new Map<string, NodeJS.Timeout>();
+
+export function cancelTaskTimerAlert(userId: string): void {
+  const handle = activeTaskTimerAlerts.get(userId);
+  if (handle) {
+    clearTimeout(handle);
+    activeTaskTimerAlerts.delete(userId);
+  }
+}
+
+export function scheduleTaskTimerAlert(params: {
+  client?: Client;
+  userId: string;
+  channelId?: string | null;
+  taskId: number;
+  label: string;
+  durationMinutes: number;
+  remainingMs: number;
+}): void {
+  cancelTaskTimerAlert(params.userId);
+  if (!params.client || params.remainingMs <= 0) return;
+
+  const client = params.client;
+  const handle = setTimeout(async () => {
+    activeTaskTimerAlerts.delete(params.userId);
+    const payload = buildTimerCompletionPayload({
+      userId: params.userId,
+      label: params.label,
+      durationMinutes: params.durationMinutes,
+      isBreak: false,
+      taskId: params.taskId
+    });
+
+    try {
+      if (params.channelId) {
+        const channel = await client.channels.fetch(params.channelId).catch(() => null);
+        if (channel && channel.isSendable()) {
+          await channel.send(payload);
+        }
+      }
+      const user = await client.users.fetch(params.userId).catch(() => null);
+      if (user) {
+        await user.send({
+          content: `🔔 **Timer Complete!** Your **${params.durationMinutes}m** focus timer for **${params.label}** just finished!`
+        }).catch(() => null);
+      }
+    } catch (err) {
+      console.error("Failed to deliver task timer completion alert:", err);
+    }
+  }, params.remainingMs);
+
+  activeTaskTimerAlerts.set(params.userId, handle);
+}
 
 export interface TaskTimerResult {
   session: TimerSession;
@@ -27,7 +82,7 @@ export function formatDuration(seconds: number): string {
 }
 
 /**
- * Check if a user currently has any active timer running.
+ * Check if a user currently has any active (running) timer.
  */
 export async function getActiveUserTimer(userId: string): Promise<(TimerSession & { task: Task | null }) | null> {
   return await prisma.timerSession.findFirst({
@@ -42,6 +97,22 @@ export async function getActiveUserTimer(userId: string): Promise<(TimerSession 
 }
 
 /**
+ * Check if a user has a running or paused timer.
+ */
+export async function getActiveOrPausedUserTimer(userId: string): Promise<(TimerSession & { task: Task | null }) | null> {
+  return await prisma.timerSession.findFirst({
+    where: {
+      userId,
+      status: { in: ["RUNNING", "PAUSED"] }
+    },
+    include: {
+      task: true
+    },
+    orderBy: { updatedAt: "desc" }
+  });
+}
+
+/**
  * Start a timer against an individual task.
  * Enforces rule: Prevents conflicting or overlapping active task timers for the same member.
  */
@@ -50,9 +121,10 @@ export async function startTaskTimer(params: {
   taskId: number;
   guildId?: string | null;
   channelId?: string | null;
+  client?: Client;
 }): Promise<{ success: boolean; session?: TimerSession; task?: Task; error?: string }> {
   // 1. Check for existing active timer
-  const existing = await getActiveUserTimer(params.userId);
+  const existing = await getActiveOrPausedUserTimer(params.userId);
   if (existing) {
     const taskName = existing.task ? `Task #${existing.task.id} ("${existing.task.title}")` : existing.label;
     return {
@@ -89,6 +161,17 @@ export async function startTaskTimer(params: {
     }
   });
 
+  const targetMinutes = task.estimatedMinutes && task.estimatedMinutes > 0 ? task.estimatedMinutes : 25;
+  scheduleTaskTimerAlert({
+    client: params.client,
+    userId: params.userId,
+    channelId: params.channelId,
+    taskId: task.id,
+    label: task.title,
+    durationMinutes: targetMinutes,
+    remainingMs: targetMinutes * 60 * 1000
+  });
+
   return { success: true, session, task };
 }
 
@@ -98,6 +181,8 @@ export async function startTaskTimer(params: {
 export async function pauseTaskTimer(userId: string): Promise<{ session: TimerSession; task: Task | null } | null> {
   const session = await getActiveUserTimer(userId);
   if (!session) return null;
+
+  cancelTaskTimerAlert(userId);
 
   const now = Date.now();
   const elapsedSinceResume = Math.floor((now - session.lastResumedAt.getTime()) / 1000);
@@ -118,7 +203,7 @@ export async function pauseTaskTimer(userId: string): Promise<{ session: TimerSe
 /**
  * Resume a paused task timer.
  */
-export async function resumeTaskTimer(userId: string): Promise<{ session: TimerSession; task: Task | null } | null> {
+export async function resumeTaskTimer(userId: string, client?: Client): Promise<{ session: TimerSession; task: Task | null } | null> {
   const session = await prisma.timerSession.findFirst({
     where: { userId, status: "PAUSED" },
     include: { task: true },
@@ -135,6 +220,22 @@ export async function resumeTaskTimer(userId: string): Promise<{ session: TimerS
     },
     include: { task: true }
   });
+
+  const targetMinutes = updatedSession.task?.estimatedMinutes && updatedSession.task.estimatedMinutes > 0
+    ? updatedSession.task.estimatedMinutes
+    : 25;
+  const remainingMs = Math.max(0, targetMinutes * 60 * 1000 - updatedSession.accumulatedSeconds * 1000);
+  if (remainingMs > 0 && updatedSession.taskId) {
+    scheduleTaskTimerAlert({
+      client,
+      userId,
+      channelId: updatedSession.channelId,
+      taskId: updatedSession.taskId,
+      label: updatedSession.task?.title ?? updatedSession.label,
+      durationMinutes: targetMinutes,
+      remainingMs
+    });
+  }
 
   return { session: updatedSession, task: updatedSession.task };
 }
@@ -155,6 +256,7 @@ export async function stopTaskTimer(userId: string, client?: Client): Promise<Ta
 
   if (!session) return null;
 
+  cancelTaskTimerAlert(userId);
   const now = new Date();
   let totalSeconds = session.accumulatedSeconds;
 

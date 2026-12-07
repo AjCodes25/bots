@@ -260,6 +260,13 @@ export function startStudySession(params: {
 
         await channel.send(payload);
       }
+
+      const user = await params.client.users.fetch(params.userId).catch(() => null);
+      if (user) {
+        await user.send({
+          content: `🔔 **Timer Complete!** Your **${params.durationMinutes}m** session (**${params.label}**) just finished!`
+        }).catch(() => null);
+      }
     } catch (err) {
       console.error("Failed to deliver study alarm:", err);
     }

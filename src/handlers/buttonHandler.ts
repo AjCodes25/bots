@@ -22,11 +22,11 @@ import {
   createMusicVolumeModal,
   createModActionModal
 } from "../ui/modals/allModals.js";
-import { buildEnzoDashboard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard } from "../ui/dashboards/enzoDashboard.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import {
-  getActiveUserTimer,
+  getActiveOrPausedUserTimer,
   pauseTaskTimer,
   resumeTaskTimer,
   stopTaskTimer
@@ -41,9 +41,48 @@ import { THEME } from "../utils/theme.js";
 import { isModManager, IVY_ACCESS_DENIED_MESSAGE } from "../utils/permissions.js";
 
 export async function handleButtonInteraction(interaction: ButtonInteraction): Promise<boolean> {
-  const customId = interaction.customId;
+  const rawCustomId = interaction.customId;
   const userId = interaction.user.id;
   const guildId = interaction.guildId!;
+
+  // Owner-only lock for Enzo public dashboard buttons (e.g. btn:enzo:action:ownerId or btn:jump:enzo:ownerId)
+  let customId = rawCustomId;
+  if (rawCustomId.startsWith("btn:jump:enzo:")) {
+    const ownerId = rawCustomId.split(":")[3];
+    if (ownerId && userId !== ownerId) {
+      await interaction.reply({
+        content: `🔒 **View-only!** Only <@${ownerId}> can control this board. Run \`/enzo\` to open your own tasks.`,
+        ephemeral: true
+      });
+      return true;
+    }
+    customId = "btn:jump:enzo";
+  } else if (rawCustomId.startsWith("btn:enzo:") && !rawCustomId.startsWith("btn:enzo:check_")) {
+    const parts = rawCustomId.split(":");
+    // Patterns with ownerId at index 3: btn:enzo:<action>:<ownerId>
+    // Note: btn:enzo:open_task_edit_modal:<taskId>, btn:enzo:task_delete_confirm:<taskId>, btn:enzo:task_done_<taskId>
+    const action = parts[2] ?? "";
+    const maybeOwnerId = parts[3];
+    if (
+      maybeOwnerId &&
+      action !== "open_task_edit_modal" &&
+      action !== "task_delete_confirm" &&
+      userId !== maybeOwnerId
+    ) {
+      await interaction.reply({
+        content: `🔒 **View-only!** Only <@${maybeOwnerId}> can edit, check off, or control these tasks. Run \`/enzo\` to open your own list.`,
+        ephemeral: true
+      });
+      return true;
+    }
+    if (
+      maybeOwnerId &&
+      action !== "open_task_edit_modal" &&
+      action !== "task_delete_confirm"
+    ) {
+      customId = `btn:enzo:${action}`;
+    }
+  }
 
   // Strict mod-manager check for Ivy Bot buttons & dashboards
   if (customId.startsWith("btn:ivy:") || customId === "btn:jump:ivy") {
@@ -90,7 +129,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
     if (ownerId && userId !== ownerId) {
       await interaction.reply({
-        content: "⚠️ You cannot check off another member's task! Run `/enzo` to manage your own tasks.",
+        content: `🔒 **View-only!** Only <@${ownerId}> can check off these tasks. Run \`/enzo\` to open your own list.`,
         ephemeral: true
       });
       return true;
@@ -339,33 +378,35 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
   // 4. Enzo: Pause / Resume Timer
   if (customId === "btn:enzo:timer_pause") {
-    const active = await getActiveUserTimer(userId);
+    const active = await getActiveOrPausedUserTimer(userId);
     if (!active) {
       await interaction.reply({ content: "⚠️ No active timer found.", ephemeral: true });
       return true;
     }
 
+    await interaction.deferUpdate();
     if (active.status === "PAUSED") {
-      await resumeTaskTimer(userId);
+      await resumeTaskTimer(userId, interaction.client);
     } else {
       await pauseTaskTimer(userId);
     }
 
     const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components });
+    await interaction.editReply({ embeds: [embed], components });
     return true;
   }
 
   // 5. Enzo: Stop Timer
   if (customId === "btn:enzo:timer_stop") {
+    await interaction.deferUpdate();
     const res = await stopTaskTimer(userId, interaction.client);
     if (!res) {
-      await interaction.reply({ content: "⚠️ No active timer found to stop.", ephemeral: true });
+      await interaction.followUp({ content: "⚠️ No active timer found to stop.", ephemeral: true });
       return true;
     }
 
     const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components });
+    await interaction.editReply({ embeds: [embed], components });
 
     await interaction.followUp({
       content: `🛑 Timer recorded for **${res.session.label}**!\nActual: \`${res.formattedActual}\` | Target: \`${res.formattedEstimated}\` | Accuracy: \`${res.accuracyPercent ?? 100}%\``,
@@ -376,7 +417,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
   // 6. Enzo: 25/5 Pomodoro
   if (customId === "btn:enzo:pomo_25_5") {
-    startStudySession({
+    const { endsAt } = startStudySession({
       client: interaction.client,
       userId,
       channelId: interaction.channelId,
@@ -385,16 +426,22 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       durationMinutes: 25
     });
 
-    await interaction.reply({
-      content: "🍅 **25m Pomodoro Started!** Enzo will notify you when your 25-minute focus sprint completes.",
-      ephemeral: true
-    });
+    const { embed, components } = buildPomodoroStartedCard(
+      userId,
+      interaction.user.username,
+      "25m Pomodoro Sprint",
+      25,
+      endsAt,
+      5
+    );
+
+    await interaction.reply({ embeds: [embed], components, ephemeral: true });
     return true;
   }
 
   // 7. Enzo: 50/10 Focus Block
   if (customId === "btn:enzo:pomo_50_10") {
-    startStudySession({
+    const { endsAt } = startStudySession({
       client: interaction.client,
       userId,
       channelId: interaction.channelId,
@@ -403,10 +450,16 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       durationMinutes: 50
     });
 
-    await interaction.reply({
-      content: "⚡ **50m Focus Block Started!** Dive deep. Enzo will ping you in 50 minutes for a 10m break.",
-      ephemeral: true
-    });
+    const { embed, components } = buildPomodoroStartedCard(
+      userId,
+      interaction.user.username,
+      "50m Deep Study Block",
+      50,
+      endsAt,
+      10
+    );
+
+    await interaction.reply({ embeds: [embed], components, ephemeral: true });
     return true;
   }
 

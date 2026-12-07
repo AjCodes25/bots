@@ -21,7 +21,7 @@ import { setMemberBirthday } from "../bots/ivy/modules/birthdayService.js";
 import { publishOrUpdateInstruction } from "../bots/ivy/modules/instructionService.js";
 import { activeGuildPlayers } from "../bots/jax/modules/musicService.js";
 import { startStudySession } from "../modules/study/studyService.js";
-import { buildEnzoDashboard } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, buildPomodoroStartedCard } from "../ui/dashboards/enzoDashboard.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import { prisma } from "../database/prisma.js";
@@ -81,7 +81,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       return true;
     }
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply();
 
     const createdTasks = [];
     for (const item of parsedTasks) {
@@ -203,7 +203,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     const workMinutes = Math.max(1, Math.min(180, parseInt(workStr, 10) || 25));
     const breakMinutes = Math.max(1, Math.min(60, parseInt(breakStr, 10) || 5));
 
-    startStudySession({
+    const { endsAt } = startStudySession({
       client: interaction.client,
       userId,
       channelId: interaction.channelId ?? "",
@@ -212,19 +212,16 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       durationMinutes: workMinutes
     });
 
-    const embed = new EmbedBuilder()
-      .setColor(THEME.SUCCESS)
-      .setTitle("⏱️ Custom Pomodoro Started")
-      .setDescription(
-        `>>> 🎯 **Focus Target:** ${tag}\n` +
-        `⏳ **Work Interval:** \`${workMinutes} mins\`\n` +
-        `☕ **Break Interval:** \`${breakMinutes} mins\`\n\n` +
-        `*Enzo will ping you when your focus interval is complete!*`
-      )
-      .setFooter({ text: "Enzo Focus Engine • Stay in the zone!" })
-      .setTimestamp();
+    const { embed, components } = buildPomodoroStartedCard(
+      userId,
+      interaction.user.username,
+      tag,
+      workMinutes,
+      endsAt,
+      breakMinutes
+    );
 
-    await interaction.reply({ embeds: [embed], ephemeral: true });
+    await interaction.reply({ embeds: [embed], components, ephemeral: true });
     return true;
   }
 

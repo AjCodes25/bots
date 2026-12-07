@@ -119,7 +119,13 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
   // 3. Enzo: Select Task to Start Timer
   if (customId === "menu:enzo:timer_select_task" && interaction.isStringSelectMenu()) {
     const taskId = parseInt(interaction.values[0]!, 10);
-    const res = await startTaskTimer({ userId, taskId, guildId, channelId: interaction.channelId });
+    const res = await startTaskTimer({
+      userId,
+      taskId,
+      guildId,
+      channelId: interaction.channelId,
+      client: interaction.client
+    });
 
     if (!res.success) {
       await interaction.reply({

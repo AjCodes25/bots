@@ -9,26 +9,36 @@ import {
 } from "discord.js";
 import { getUserTasks, formatPriority } from "../../modules/tasks/taskService.js";
 import type { Task } from "../../generated/prisma/client.js";
-import { getActiveUserTimer, calculateTrackedHours, formatDuration } from "../../bots/enzo/modules/taskTimerService.js";
+import { getActiveOrPausedUserTimer, calculateTrackedHours, formatDuration } from "../../bots/enzo/modules/taskTimerService.js";
+import { activeStudySessions } from "../../modules/study/studyService.js";
 import { getUserProfile } from "../../modules/users/userService.js";
 import { THEME, renderProgressBar } from "../../utils/theme.js";
+
+const COZY_PURPLE = 0x8B5CF6;
+
+function computeTaskElapsedSeconds(session: { status: string; accumulatedSeconds: number; lastResumedAt: Date }): number {
+  if (session.status !== "RUNNING") return session.accumulatedSeconds;
+  const sinceResume = Math.max(0, Math.floor((Date.now() - session.lastResumedAt.getTime()) / 1000));
+  return session.accumulatedSeconds + sinceResume;
+}
 
 export async function buildEnzoDashboard(
   userId: string,
   username: string
 ): Promise<{ embed: EmbedBuilder; components: ActionRowBuilder<MessageActionRowComponentBuilder>[] }> {
-  const [pendingTasks, completedTasks, activeTimer, trackedHours, profile] = await Promise.all([
+  const [pendingTasks, completedTasks, activeTimer, profile] = await Promise.all([
     getUserTasks(userId, "PENDING"),
     getUserTasks(userId, "COMPLETED"),
-    getActiveUserTimer(userId),
-    calculateTrackedHours(userId),
+    getActiveOrPausedUserTimer(userId),
     getUserProfile(userId)
   ]);
 
-  const COZY_PURPLE = 0x8B5CF6;
+  const studySession = activeStudySessions.get(userId);
+  const hasAnyTimer = Boolean(activeTimer || studySession);
 
   const embed = new EmbedBuilder()
-    .setColor(activeTimer ? THEME.SUCCESS : COZY_PURPLE)
+    .setColor(hasAnyTimer ? THEME.SUCCESS : COZY_PURPLE)
+    .setAuthor({ name: `${username}'s Tasks` })
     .setTitle("📅 Today's Tasks")
     .setFooter({
       text: profile.currentStreak > 0
@@ -38,16 +48,36 @@ export async function buildEnzoDashboard(
 
   const sections: string[] = [];
 
-  // Compact Active Timer banner (only when running)
+  // Improved compact Timer UI (Task Timer or Pomodoro/Study Timer)
   if (activeTimer) {
-    const startedTimestamp = Math.floor(activeTimer.startedAt.getTime() / 1000);
-    const estMinutes = activeTimer.task?.estimatedMinutes ?? 25;
-    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - activeTimer.startedAt.getTime()) / 1000));
+    const estMinutes = activeTimer.task?.estimatedMinutes && activeTimer.task.estimatedMinutes > 0
+      ? activeTimer.task.estimatedMinutes
+      : 25;
+    const targetSeconds = estMinutes * 60;
+    const elapsedSeconds = computeTaskElapsedSeconds(activeTimer);
+    const remainingSeconds = Math.max(0, targetSeconds - elapsedSeconds);
     const taskTitle = activeTimer.task ? activeTimer.task.title : activeTimer.label;
-    const progressBar = renderProgressBar(elapsedSeconds, estMinutes * 60);
+    const progressBar = renderProgressBar(elapsedSeconds, targetSeconds);
+    const isRunning = activeTimer.status === "RUNNING";
+    const endsUnix = Math.floor(Date.now() / 1000) + remainingSeconds;
 
     sections.push(
-      `🟢 **Focusing:** **${taskTitle}** • <t:${startedTimestamp}:R>\n${progressBar}`
+      `⏱️ **${taskTitle}** • ${isRunning ? "🟢 Running" : "🟡 Paused"}\n` +
+      (isRunning
+        ? `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>) • Elapsed \`${formatDuration(elapsedSeconds)}\`\n`
+        : `⏸️ Paused at \`${formatDuration(elapsedSeconds)}\` / \`${estMinutes}m\`\n`) +
+      `${progressBar}`
+    );
+  } else if (studySession) {
+    const totalSeconds = studySession.durationMinutes * 60;
+    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000));
+    const endsUnix = Math.floor(studySession.endsAt.getTime() / 1000);
+    const progressBar = renderProgressBar(elapsedSeconds, totalSeconds);
+
+    sections.push(
+      `🍅 **${studySession.label}** • 🟢 Running\n` +
+      `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>)\n` +
+      `${progressBar}`
     );
   }
 
@@ -116,7 +146,7 @@ export async function buildEnzoDashboard(
 
   row2.addComponents(
     new ButtonBuilder()
-      .setCustomId("btn:enzo:task_add")
+      .setCustomId(`btn:enzo:task_add:${userId}`)
       .setLabel("➕ Add Tasks")
       .setStyle(ButtonStyle.Primary)
   );
@@ -124,31 +154,42 @@ export async function buildEnzoDashboard(
   if (activeTimer) {
     row2.addComponents(
       new ButtonBuilder()
-        .setCustomId("btn:enzo:timer_pause")
-        .setLabel(activeTimer.status === "PAUSED" ? "▶️ Resume Timer" : "⏸️ Pause Timer")
+        .setCustomId(`btn:enzo:timer_pause:${userId}`)
+        .setLabel(activeTimer.status === "PAUSED" ? "▶️ Resume" : "⏸️ Pause")
         .setStyle(ButtonStyle.Primary),
       new ButtonBuilder()
-        .setCustomId("btn:enzo:timer_stop")
-        .setLabel("⏹️ Stop Timer")
+        .setCustomId(`btn:enzo:timer_stop:${userId}`)
+        .setLabel("⏹️ Stop")
         .setStyle(ButtonStyle.Danger),
       new ButtonBuilder()
-        .setCustomId("btn:enzo:view_clock")
-        .setLabel("⏰ Live Clock")
+        .setCustomId(`btn:enzo:view_clock:${userId}`)
+        .setLabel("⏱️ Timer View")
         .setStyle(ButtonStyle.Secondary)
+    );
+  } else if (studySession) {
+    row2.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:view_clock:${userId}`)
+        .setLabel("⏱️ Timer View")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:halt_session:${userId}`)
+        .setLabel("⏹️ Stop Timer")
+        .setStyle(ButtonStyle.Danger)
     );
   } else if (pendingTasks.length > 0) {
     row2.addComponents(
       new ButtonBuilder()
-        .setCustomId("btn:enzo:timer_start_picker")
-        .setLabel("▶️ Start Task Timer")
-        .setStyle(ButtonStyle.Primary)
+        .setCustomId(`btn:enzo:timer_start_picker:${userId}`)
+        .setLabel("⏱️ Start Timer")
+        .setStyle(ButtonStyle.Secondary)
     );
   }
 
   if (pendingTasks.length > 0) {
     row2.addComponents(
       new ButtonBuilder()
-        .setCustomId("btn:enzo:task_manage")
+        .setCustomId(`btn:enzo:task_manage:${userId}`)
         .setLabel("✏️ Edit / Delete")
         .setStyle(ButtonStyle.Secondary)
     );
@@ -156,24 +197,24 @@ export async function buildEnzoDashboard(
 
   components.push(row2);
 
-  // Component 3: Pomodoro & Check-In Action Row
+  // Component 4: Pomodoro & Check-In Action Row
   const row3 = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
     new ButtonBuilder()
-      .setCustomId("btn:enzo:pomo_25_5")
-      .setLabel("🍅 25m Pomodoro")
+      .setCustomId(`btn:enzo:pomo_25_5:${userId}`)
+      .setLabel("🍅 25m")
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
-      .setCustomId("btn:enzo:pomo_50_10")
-      .setLabel("⚡ 50m Focus Block")
+      .setCustomId(`btn:enzo:pomo_50_10:${userId}`)
+      .setLabel("⚡ 50m")
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
-      .setCustomId("btn:enzo:pomo_custom")
-      .setLabel("⚙️ Custom Timer")
+      .setCustomId(`btn:enzo:pomo_custom:${userId}`)
+      .setLabel("⚙️ Custom")
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
-      .setCustomId("btn:enzo:night_checkin")
-      .setLabel("🌙 Night Check-In")
-      .setStyle(ButtonStyle.Primary)
+      .setCustomId(`btn:enzo:night_checkin:${userId}`)
+      .setLabel("🌙 Check-In")
+      .setStyle(ButtonStyle.Secondary)
   );
 
   components.push(row3);
@@ -221,76 +262,155 @@ export function buildPrioritySelectCard(): {
   };
 }
 
+export function buildPomodoroStartedCard(
+  userId: string,
+  username: string,
+  label: string,
+  durationMinutes: number,
+  endsAt: Date,
+  breakMinutes?: number
+): { embed: EmbedBuilder; components: ActionRowBuilder<MessageActionRowComponentBuilder>[] } {
+  const endsUnix = Math.floor(endsAt.getTime() / 1000);
+  const progressBar = renderProgressBar(0, durationMinutes * 60);
+
+  const embed = new EmbedBuilder()
+    .setColor(COZY_PURPLE)
+    .setAuthor({ name: `${username}'s Focus Timer` })
+    .setTitle(`⏱️ ${label}`)
+    .setDescription(
+      `🟢 **Status:** Running (\`${durationMinutes}m\`${breakMinutes ? ` • \`${breakMinutes}m\` break after` : ""})\n` +
+      `⏳ **Ends:** <t:${endsUnix}:R> at <t:${endsUnix}:t>\n\n` +
+      `${progressBar}\n\n` +
+      `🔔 *You'll get an alert ping + popup here when time is up!*`
+    )
+    .setFooter({ text: "Stay locked in! 💪" });
+
+  const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:clock_refresh:${userId}`)
+      .setLabel("🔄 Refresh")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:halt_session:${userId}`)
+      .setLabel("⏹️ Stop Timer")
+      .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId(`btn:jump:enzo:${userId}`)
+      .setLabel("📅 Today's Tasks")
+      .setStyle(ButtonStyle.Primary)
+  );
+
+  return { embed, components: [row] };
+}
+
 export async function buildLiveClockCard(
   userId: string,
   username: string
 ): Promise<{ embed: EmbedBuilder; components: ActionRowBuilder<MessageActionRowComponentBuilder>[] }> {
-  const activeTimer = await getActiveUserTimer(userId);
+  const activeTimer = await getActiveOrPausedUserTimer(userId);
+  const studySession = activeStudySessions.get(userId);
 
-  if (!activeTimer) {
+  if (!activeTimer && !studySession) {
     const embed = new EmbedBuilder()
-      .setColor(THEME.WARNING)
-      .setTitle("⏰ Outliers Live Focus Clock")
+      .setColor(COZY_PURPLE)
+      .setAuthor({ name: `${username}'s Focus Timer` })
+      .setTitle("⏱️ No Active Timer")
       .setDescription(
-        `>>> ⚪ **No active timer is currently running.**\n` +
-        `Start a task timer with **▶️ Start Task Timer** or click a Pomodoro block below to watch the live clock tick!`
+        `⚪ You don't have a timer running right now.\n` +
+        `Start a **25m Pomodoro** below or return to your task list.`
       )
-      .setFooter({ text: "Enzo • Live Focus Clock Engine" })
-      .setTimestamp();
+      .setFooter({ text: "Enzo Focus Timer" });
 
     const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
       new ButtonBuilder()
-        .setCustomId("btn:enzo:pomo_25_5")
-        .setLabel("🍅 Start 25m Pomodoro")
-        .setStyle(ButtonStyle.Success),
+        .setCustomId(`btn:enzo:pomo_25_5:${userId}`)
+        .setLabel("🍅 Start 25m")
+        .setStyle(ButtonStyle.Primary),
       new ButtonBuilder()
-        .setCustomId("btn:jump:enzo")
-        .setLabel("📋 Return to Dashboard")
+        .setCustomId(`btn:jump:enzo:${userId}`)
+        .setLabel("📅 Today's Tasks")
         .setStyle(ButtonStyle.Secondary)
     );
 
     return { embed, components: [row] };
   }
 
-  const startedTimestamp = Math.floor(activeTimer.startedAt.getTime() / 1000);
-  const estMinutes = activeTimer.task?.estimatedMinutes ?? 25;
-  const targetTimestamp = startedTimestamp + estMinutes * 60;
-  const elapsedSeconds = Math.max(0, Math.floor((Date.now() - activeTimer.startedAt.getTime()) / 1000));
-  const taskTitle = activeTimer.task ? activeTimer.task.title : activeTimer.label;
-  const progressBar = renderProgressBar(elapsedSeconds, estMinutes * 60);
+  if (studySession && !activeTimer) {
+    const totalSeconds = studySession.durationMinutes * 60;
+    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000));
+    const endsUnix = Math.floor(studySession.endsAt.getTime() / 1000);
+    const progressBar = renderProgressBar(elapsedSeconds, totalSeconds);
+
+    const embed = new EmbedBuilder()
+      .setColor(COZY_PURPLE)
+      .setAuthor({ name: `${username}'s Focus Timer` })
+      .setTitle(`🍅 ${studySession.label}`)
+      .setDescription(
+        `🟢 **Status:** Running (\`${studySession.durationMinutes}m\`)\n` +
+        `⏳ **Remaining:** <t:${endsUnix}:R> (ends <t:${endsUnix}:t>)\n` +
+        `⏱️ **Elapsed:** \`${formatDuration(elapsedSeconds)}\`\n\n` +
+        `${progressBar}`
+      )
+      .setFooter({ text: "You'll get a ping alert when time's up! 🔔" });
+
+    const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:clock_refresh:${userId}`)
+        .setLabel("🔄 Refresh")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:halt_session:${userId}`)
+        .setLabel("⏹️ Stop Timer")
+        .setStyle(ButtonStyle.Danger),
+      new ButtonBuilder()
+        .setCustomId(`btn:jump:enzo:${userId}`)
+        .setLabel("📅 Today's Tasks")
+        .setStyle(ButtonStyle.Primary)
+    );
+
+    return { embed, components: [row] };
+  }
+
+  const timer = activeTimer!;
+  const estMinutes = timer.task?.estimatedMinutes && timer.task.estimatedMinutes > 0
+    ? timer.task.estimatedMinutes
+    : 25;
+  const targetSeconds = estMinutes * 60;
+  const elapsedSeconds = computeTaskElapsedSeconds(timer);
+  const remainingSeconds = Math.max(0, targetSeconds - elapsedSeconds);
+  const taskTitle = timer.task ? timer.task.title : timer.label;
+  const progressBar = renderProgressBar(elapsedSeconds, targetSeconds);
+  const isRunning = timer.status === "RUNNING";
+  const endsUnix = Math.floor(Date.now() / 1000) + remainingSeconds;
 
   const embed = new EmbedBuilder()
-    .setColor(THEME.SUCCESS)
-    .setAuthor({ name: `Live Focus Clock • ${username}` })
-    .setTitle("⏰ ACTIVE FOCUS SESSION RUNNING")
+    .setColor(isRunning ? THEME.SUCCESS : THEME.WARNING)
+    .setAuthor({ name: `${username}'s Focus Timer` })
+    .setTitle(`⏱️ ${taskTitle}`)
     .setDescription(
-      `>>> 🎯 **Current Focus:** **${taskTitle}**\n` +
-      `⏱️ **Session Status:** 🟢 \`${activeTimer.status}\`\n\n` +
-      `🕒 **Clock Started:** <t:${startedTimestamp}:t> (<t:${startedTimestamp}:T>)\n` +
-      `⏳ **Live Elapsed Time:** <t:${startedTimestamp}:R> *(Live client-side ticker)*\n` +
-      `🏁 **Target Completion:** <t:${targetTimestamp}:t> (<t:${targetTimestamp}:T>)\n` +
-      `⏳ **Time Remaining:** <t:${targetTimestamp}:R> *(Live countdown)*\n\n` +
-      `📊 **Progress Toward Goal:**\n${progressBar}`
+      `${isRunning ? "🟢 **Running**" : "🟡 **Paused**"}\n` +
+      `⏱️ **Elapsed:** \`${formatDuration(elapsedSeconds)}\` / \`${estMinutes}m\`\n` +
+      (isRunning ? `⏳ **Ends:** <t:${endsUnix}:R> at <t:${endsUnix}:t>\n\n` : "\n") +
+      `${progressBar}`
     )
-    .setFooter({ text: "Enzo Focus Clock • Updates in real-time in Discord!" })
-    .setTimestamp();
+    .setFooter({ text: "You'll get a ping alert when the timer completes! 🔔" });
 
   const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
     new ButtonBuilder()
-      .setCustomId("btn:enzo:timer_pause")
-      .setLabel(activeTimer.status === "PAUSED" ? "▶️ Resume Clock" : "⏸️ Pause Clock")
+      .setCustomId(`btn:enzo:timer_pause:${userId}`)
+      .setLabel(isRunning ? "⏸️ Pause" : "▶️ Resume")
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
-      .setCustomId("btn:enzo:timer_stop")
-      .setLabel("⏹️ Stop & Record")
+      .setCustomId(`btn:enzo:timer_stop:${userId}`)
+      .setLabel("⏹️ Stop & Save")
       .setStyle(ButtonStyle.Danger),
     new ButtonBuilder()
-      .setCustomId("btn:enzo:clock_refresh")
-      .setLabel("🔄 Refresh Clock")
+      .setCustomId(`btn:enzo:clock_refresh:${userId}`)
+      .setLabel("🔄 Refresh")
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
-      .setCustomId("btn:jump:enzo")
-      .setLabel("📋 Dashboard")
+      .setCustomId(`btn:jump:enzo:${userId}`)
+      .setLabel("📅 Today's Tasks")
       .setStyle(ButtonStyle.Secondary)
   );
 
