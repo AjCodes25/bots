@@ -16,34 +16,23 @@ export function createTaskAddModal(priority: string = "Medium", append: boolean 
     .setCustomId(`modal:enzo:task_add:${priority}${append ? ":append" : ""}`)
     .setTitle(append ? "➕ Add More Tasks" : "➕ Add Tasks");
 
-  const task1 = new TextInputBuilder()
-    .setCustomId("task_1")
-    .setLabel("Task 1")
-    .setStyle(TextInputStyle.Short)
-    .setPlaceholder("e.g. Study DSA")
-    .setRequired(true)
-    .setMaxLength(100);
-
-  const task2 = new TextInputBuilder()
-    .setCustomId("task_2")
-    .setLabel("Task 2 (Optional)")
-    .setStyle(TextInputStyle.Short)
-    .setPlaceholder("e.g. Gym")
-    .setRequired(false)
-    .setMaxLength(100);
-
-  const task3 = new TextInputBuilder()
-    .setCustomId("task_3")
-    .setLabel("Task 3 (Optional)")
-    .setStyle(TextInputStyle.Short)
-    .setPlaceholder("e.g. Read 20 pages")
-    .setRequired(false)
-    .setMaxLength(100);
+  const makeTaskInput = (num: number, placeholder: string, required: boolean) =>
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(
+      new TextInputBuilder()
+        .setCustomId(`task_${num}`)
+        .setLabel(`Task ${num}`)
+        .setStyle(TextInputStyle.Short)
+        .setPlaceholder(placeholder)
+        .setRequired(required)
+        .setMaxLength(100)
+    );
 
   modal.addComponents(
-    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(task1),
-    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(task2),
-    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(task3)
+    makeTaskInput(1, "e.g. Study DSA", true),
+    makeTaskInput(2, "e.g. Gym", false),
+    makeTaskInput(3, "e.g. Read 20 pages", false),
+    makeTaskInput(4, "e.g. Practice coding", false),
+    makeTaskInput(5, "e.g. Review notes", false)
   );
 
   return modal;

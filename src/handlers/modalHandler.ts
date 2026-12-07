@@ -51,7 +51,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     const isAppend = parts[4] === "append";
 
     const titles: string[] = [];
-    for (const key of ["task_1", "task_2", "task_3", "task_title", "modal_task_title"]) {
+    for (const key of ["task_1", "task_2", "task_3", "task_4", "task_5", "task_title", "modal_task_title"]) {
       if (interaction.fields.fields.has(key)) {
         const val = interaction.fields.getTextInputValue(key).trim();
         if (val) titles.push(val.slice(0, 100));
