@@ -28,6 +28,7 @@ import {
   calculateTrackedHours
 } from "../bots/enzo/modules/taskTimerService.js";
 import { buildEnzoDashboard } from "../ui/dashboards/enzoDashboard.js";
+import { createTaskAddModal } from "../ui/modals/allModals.js";
 
 export function buildTaskPanel(username: string): {
   embed: EmbedBuilder;
@@ -102,7 +103,7 @@ export const taskCommand: BotCommand = {
         .setName("add")
         .setDescription("Create a new personal task")
         .addStringOption(opt =>
-          opt.setName("title").setDescription("Task title (Press Enter to add immediately!)").setRequired(true)
+          opt.setName("title").setDescription("Task title (leave blank to open Add Tasks popup)").setRequired(false)
         )
         .addIntegerOption(opt =>
           opt
@@ -487,7 +488,11 @@ export const taskCommand: BotCommand = {
     }
 
     if (subcommand === "add") {
-      const title = interaction.options.getString("title", true);
+      const title = interaction.options.getString("title")?.trim();
+      if (!title) {
+        await interaction.showModal(createTaskAddModal("Medium"));
+        return;
+      }
       const deadlineValue = interaction.options.getInteger("deadline_value");
       const deadlineUnit = interaction.options.getString("deadline_unit") ?? "hours";
       const priority = interaction.options.getString("priority") ?? "Medium";
