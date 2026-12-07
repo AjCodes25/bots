@@ -22,7 +22,7 @@ import {
   createMusicVolumeModal,
   createModActionModal
 } from "../ui/modals/allModals.js";
-import { buildEnzoDashboard, buildEnzoWelcomeCard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, buildEnzoWelcomeCard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import {
@@ -31,7 +31,7 @@ import {
   resumeTaskTimer,
   stopTaskTimer
 } from "../bots/enzo/modules/taskTimerService.js";
-import { getUserTasks, completeTask, deleteTask } from "../modules/tasks/taskService.js";
+import { getUserTasks, completeTask, deleteTask, createTask } from "../modules/tasks/taskService.js";
 import { startStudySession, cancelStudySession } from "../modules/study/studyService.js";
 import { getGuildSettings, updateGuildSettings } from "../services/guildService.js";
 import { buildWelcomeEmbed } from "../modules/welcome/welcomeService.js";
@@ -125,6 +125,64 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   // 2. Enzo: Open Bulk Add Tasks Modal directly
   if (customId === "btn:enzo:task_add" || customId === "panel_task_add") {
     await interaction.showModal(createTaskAddModal("Medium"));
+    return true;
+  }
+
+  // 2a. Enzo: Draft Builder Actions (Add More / Save Tasks / Cancel)
+  if (customId === "btn:enzo:draft_add_more") {
+    const session = draftTaskSessions.get(userId);
+    await interaction.showModal(createTaskAddModal(session?.defaultPriority ?? "Medium", true));
+    return true;
+  }
+
+  if (customId === "btn:enzo:draft_cancel") {
+    draftTaskSessions.delete(userId);
+    await interaction.update({
+      content: "✖️ Cancelled adding tasks.",
+      embeds: [],
+      components: [],
+      files: []
+    });
+    return true;
+  }
+
+  if (customId === "btn:enzo:draft_save") {
+    const session = draftTaskSessions.get(userId);
+    if (!session || session.tasks.length === 0) {
+      await interaction.reply({ content: "⚠️ No drafted tasks to save.", ephemeral: true });
+      return true;
+    }
+
+    await interaction.deferUpdate();
+
+    const saved = [];
+    for (const item of session.tasks) {
+      const created = await createTask({
+        userId,
+        guildId,
+        title: item.title,
+        priority: item.priority,
+        category: "Personal",
+        deadline: item.deadline,
+        estimatedMinutes: item.estimatedMinutes
+      });
+      saved.push(created);
+    }
+    draftTaskSessions.delete(userId);
+
+    await interaction.editReply({
+      content: `✅ Saved **${saved.length}** task(s)! Posted to the channel.`,
+      embeds: [],
+      components: [],
+      files: []
+    });
+
+    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.followUp({
+      embeds: [embed],
+      components,
+      files
+    });
     return true;
   }
 

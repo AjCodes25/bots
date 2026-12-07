@@ -21,7 +21,7 @@ import { setMemberBirthday } from "../bots/ivy/modules/birthdayService.js";
 import { publishOrUpdateInstruction } from "../bots/ivy/modules/instructionService.js";
 import { activeGuildPlayers } from "../bots/jax/modules/musicService.js";
 import { startStudySession } from "../modules/study/studyService.js";
-import { buildEnzoDashboard, buildPomodoroStartedCard } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import { prisma } from "../database/prisma.js";
@@ -81,48 +81,73 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       return true;
     }
 
-    await interaction.deferReply();
+    const isAppend = customId.split(":")[4] === "append";
+    const deadlineLabel = deadlineStr.trim() ? deadlineStr.trim() : "Today";
 
-    const createdTasks = [];
-    for (const item of parsedTasks) {
-      const created = await createTask({
-        userId,
-        guildId,
-        title: item.title,
-        priority: item.priority,
-        category: "Personal",
-        deadline: item.deadline,
-        estimatedMinutes: item.estimatedMinutes,
-        description: notes
+    const newDraftItems = parsedTasks.map(item => ({
+      title: item.title,
+      estimatedMinutes: item.estimatedMinutes,
+      deadline: item.deadline,
+      deadlineLabel,
+      priority: item.priority
+    }));
+
+    const existing = draftTaskSessions.get(userId);
+    if (isAppend && existing) {
+      existing.tasks.push(...newDraftItems);
+    } else {
+      draftTaskSessions.set(userId, {
+        defaultPriority: priority,
+        tasks: newDraftItems
       });
-      createdTasks.push(created);
     }
 
-    // Provide immediate confirmation + updated Enzo dashboard
-    const { embed: dashEmbed, components: dashComponents, files: dashFiles } = await buildEnzoDashboard(userId, interaction.user.username);
+    const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
 
-    const summaryLines = createdTasks.slice(0, 15).map(t => {
-      const est = t.estimatedMinutes ? ` \`${t.estimatedMinutes}m\`` : "";
-      const due = t.deadline ? ` • <t:${Math.floor(t.deadline.getTime() / 1000)}:R>` : "";
-      return `☐ **#${t.id}: ${t.title}** — ${formatPriority(t.priority)}${est}${due}`;
-    }).join("\n");
+    if (isAppend && interaction.isFromMessage()) {
+      await interaction.deferUpdate();
+      await interaction.editReply({ embeds: [embed], components, files });
+      return true;
+    }
 
-    const confirmationEmbed = new EmbedBuilder()
-      .setColor(THEME.SUCCESS)
-      .setTitle(createdTasks.length === 1 ? "✅ Task Added Successfully" : `✅ Added ${createdTasks.length} Tasks`)
-      .setDescription(
-        summaryLines + (createdTasks.length > 15 ? `\n*+${createdTasks.length - 15} more tasks added...*` : "")
-      )
-      .setTimestamp();
-
-    await interaction.editReply({
-      content: createdTasks.length === 1
-        ? `🎉 Task **#${createdTasks[0]!.id}** created! Here is your updated dashboard:`
-        : `🎉 Added **${createdTasks.length} tasks** all at once! Here is your updated dashboard:`,
-      embeds: [confirmationEmbed, dashEmbed],
-      components: dashComponents,
-      files: dashFiles
+    await interaction.reply({
+      embeds: [embed],
+      components,
+      files,
+      ephemeral: true
     });
+    return true;
+  }
+
+  // 1a. Enzo: Customize Draft Task Submission
+  if (customId.startsWith("modal:enzo:draft_edit_task:")) {
+    const index = parseInt(customId.split(":")[3] ?? "", 10);
+    const session = draftTaskSessions.get(userId);
+    if (!session || isNaN(index) || !session.tasks[index]) {
+      await interaction.reply({ content: "⚠️ Draft task no longer exists.", ephemeral: true });
+      return true;
+    }
+
+    const title = interaction.fields.getTextInputValue("draft_title").trim();
+    const durStr = interaction.fields.getTextInputValue("draft_duration").trim();
+    const deadStr = interaction.fields.getTextInputValue("draft_deadline").trim();
+    const prioStr = interaction.fields.getTextInputValue("draft_priority").trim();
+
+    session.tasks[index] = {
+      title: title || session.tasks[index]!.title,
+      estimatedMinutes: durStr ? parseDurationInput(durStr) : null,
+      deadline: deadStr ? parseDeadlineInput(deadStr) : null,
+      deadlineLabel: deadStr || "Today",
+      priority: normalizePriority(prioStr, session.tasks[index]!.priority)
+    };
+
+    const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
+    if (interaction.isFromMessage()) {
+      await interaction.deferUpdate();
+      await interaction.editReply({ embeds: [embed], components, files });
+    } else {
+      await interaction.reply({ embeds: [embed], components, files, ephemeral: true });
+    }
     return true;
   }
 

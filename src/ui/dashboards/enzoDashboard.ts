@@ -19,6 +19,138 @@ import { THEME, renderProgressBar } from "../../utils/theme.js";
 
 const COZY_PURPLE = 0x8B5CF6;
 
+export interface DraftTaskItem {
+  title: string;
+  estimatedMinutes: number | null;
+  deadline: Date | null;
+  deadlineLabel: string;
+  priority: string;
+}
+
+export interface DraftTaskSession {
+  defaultPriority: string;
+  tasks: DraftTaskItem[];
+}
+
+export const draftTaskSessions = new Map<string, DraftTaskSession>();
+
+function formatDraftPriority(priority: string): string {
+  switch (priority.toLowerCase()) {
+    case "high":
+      return "🔴 High";
+    case "low":
+      return "🟢 Low";
+    default:
+      return "🟡 Medium";
+  }
+}
+
+export function buildAddTasksDraftCard(
+  userId: string,
+  username: string
+): {
+  embed: EmbedBuilder;
+  components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
+  files: AttachmentBuilder[];
+} {
+  const session = draftTaskSessions.get(userId) ?? { defaultPriority: "Medium", tasks: [] };
+  const mascotPath = path.join(process.cwd(), "assets", "images", "enzo_mascot.png");
+  const files: AttachmentBuilder[] = [];
+  const hasMascot = fs.existsSync(mascotPath);
+  if (hasMascot) {
+    files.push(new AttachmentBuilder(mascotPath, { name: "enzo_mascot.png" }));
+  }
+
+  const taskLines = session.tasks.length > 0
+    ? session.tasks.map((t, idx) => {
+        const timeText = t.estimatedMinutes ? `🕒 \`${t.estimatedMinutes}m\`` : "🕒 `—`";
+        const dueText = `📅 \`${t.deadlineLabel}\``;
+        const prioText = formatDraftPriority(t.priority);
+        return `☐ **${idx + 1}. ${t.title}**\n> ${timeText}  •  ${dueText}  •  ${prioText}`;
+      }).join("\n\n")
+    : "*No tasks drafted yet. Click **➕ Add Task** below!*";
+
+  const embed = new EmbedBuilder()
+    .setColor(COZY_PURPLE)
+    .setAuthor({ name: `Enzo • ${username}` })
+    .setTitle("Add Tasks (All at Once)")
+    .setDescription(
+      `*Add your tasks and stay productive! ✨*\n\n` +
+      `${taskLines}\n\n` +
+      `⭐ **Default Priority:** ${formatDraftPriority(session.defaultPriority)}`
+    )
+    .setFooter({ text: "💜 You've got this! 💜" });
+
+  if (hasMascot) {
+    embed.setThumbnail("attachment://enzo_mascot.png");
+  }
+
+  const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
+
+  // Row 1: Customize individual task (time / deadline / priority)
+  if (session.tasks.length > 0) {
+    const taskMenu = new StringSelectMenuBuilder()
+      .setCustomId(`menu:enzo:draft_customize_task:${userId}`)
+      .setPlaceholder("✏️ Customize a task (Time / Deadline / Priority)...")
+      .addOptions(
+        session.tasks.slice(0, 25).map((t, idx) =>
+          new StringSelectMenuOptionBuilder()
+            .setLabel(`${idx + 1}. ${t.title.slice(0, 75)}`)
+            .setDescription(`${t.estimatedMinutes ? `${t.estimatedMinutes}m` : "No time"} • ${t.deadlineLabel} • ${t.priority}`)
+            .setValue(idx.toString())
+            .setEmoji("📝")
+        )
+      );
+    components.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(taskMenu));
+  }
+
+  // Row 2: Default Priority Dropdown
+  const prioMenu = new StringSelectMenuBuilder()
+    .setCustomId(`menu:enzo:draft_default_priority:${userId}`)
+    .setPlaceholder(`⭐ Default Priority: ${session.defaultPriority}`)
+    .addOptions(
+      new StringSelectMenuOptionBuilder()
+        .setLabel("Default Priority: High")
+        .setValue("High")
+        .setEmoji("🔴")
+        .setDefault(session.defaultPriority === "High"),
+      new StringSelectMenuOptionBuilder()
+        .setLabel("Default Priority: Medium")
+        .setValue("Medium")
+        .setEmoji("🟡")
+        .setDefault(session.defaultPriority === "Medium"),
+      new StringSelectMenuOptionBuilder()
+        .setLabel("Default Priority: Low")
+        .setValue("Low")
+        .setEmoji("🟢")
+        .setDefault(session.defaultPriority === "Low")
+    );
+  components.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(prioMenu));
+
+  // Row 3: + Add Task | Save Tasks | Cancel
+  const actionRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:draft_add_more:${userId}`)
+      .setLabel("Add Task")
+      .setEmoji("➕")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:draft_save:${userId}`)
+      .setLabel("Save Tasks")
+      .setEmoji("✔️")
+      .setStyle(ButtonStyle.Primary)
+      .setDisabled(session.tasks.length === 0),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:draft_cancel:${userId}`)
+      .setLabel("Cancel")
+      .setEmoji("✖️")
+      .setStyle(ButtonStyle.Secondary)
+  );
+  components.push(actionRow);
+
+  return { embed, components, files };
+}
+
 export function buildEnzoWelcomeCard(
   userId: string,
   username: string

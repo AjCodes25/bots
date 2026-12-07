@@ -15,9 +15,9 @@ import {
 import { completeTask, getUserTasks, deleteTask, editTask } from "../modules/tasks/taskService.js";
 import { startTaskTimer } from "../bots/enzo/modules/taskTimerService.js";
 import { updateGuildSettings, getGuildSettings } from "../services/guildService.js";
-import { createTaskAddModal, createTaskEditModal, createAnnouncementModal, createBirthdayModal } from "../ui/modals/allModals.js";
+import { createTaskAddModal, createTaskEditModal, createDraftTaskEditModal, createAnnouncementModal, createBirthdayModal } from "../ui/modals/allModals.js";
 import { prisma } from "../database/prisma.js";
-import { buildEnzoDashboard, buildTaskEditCard } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, buildTaskEditCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import { getOrCreatePlayer, playNextTrack, FOCUS_PRESETS, resolveVoiceChannelForMember } from "../bots/jax/modules/musicService.js";
@@ -78,6 +78,45 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
   if (customId === "menu:enzo:select_priority_for_task" && interaction.isStringSelectMenu()) {
     const selectedPriority = interaction.values[0] || "Medium";
     await interaction.showModal(createTaskAddModal(selectedPriority));
+    return true;
+  }
+
+  // Enzo: Draft Default Priority Dropdown
+  if (customId.startsWith("menu:enzo:draft_default_priority:") && interaction.isStringSelectMenu()) {
+    const ownerId = customId.split(":")[3];
+    if (ownerId && userId !== ownerId) {
+      await interaction.reply({ content: "🔒 Only the task owner can modify this draft.", ephemeral: true });
+      return true;
+    }
+    const newPriority = interaction.values[0] || "Medium";
+    const session = draftTaskSessions.get(userId);
+    if (session) {
+      const oldDefault = session.defaultPriority;
+      session.defaultPriority = newPriority;
+      for (const t of session.tasks) {
+        if (t.priority === oldDefault) t.priority = newPriority;
+      }
+    }
+    const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
+    await interaction.update({ embeds: [embed], components, files });
+    return true;
+  }
+
+  // Enzo: Draft Customize Individual Task
+  if (customId.startsWith("menu:enzo:draft_customize_task:") && interaction.isStringSelectMenu()) {
+    const ownerId = customId.split(":")[3];
+    if (ownerId && userId !== ownerId) {
+      await interaction.reply({ content: "🔒 Only the task owner can modify this draft.", ephemeral: true });
+      return true;
+    }
+    const idx = parseInt(interaction.values[0] ?? "", 10);
+    const session = draftTaskSessions.get(userId);
+    const task = !isNaN(idx) ? session?.tasks[idx] : undefined;
+    if (!task) {
+      await interaction.reply({ content: "⚠️ Draft task not found.", ephemeral: true });
+      return true;
+    }
+    await interaction.showModal(createDraftTaskEditModal(idx, task));
     return true;
   }
 
