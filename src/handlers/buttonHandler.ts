@@ -22,7 +22,7 @@ import {
   createMusicVolumeModal,
   createModActionModal
 } from "../ui/modals/allModals.js";
-import { buildEnzoDashboard, buildEnzoWelcomeCard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, buildEnzoWelcomeCard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import {
@@ -122,9 +122,18 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     return true;
   }
 
-  // 2. Enzo: Open Bulk Add Tasks Modal directly
+  // 2. Enzo: Open Add Tasks (All at Once) Builder Card directly
   if (customId === "btn:enzo:task_add" || customId === "panel_task_add") {
-    await interaction.showModal(createTaskAddModal("Medium"));
+    if (!draftTaskSessions.has(userId)) {
+      draftTaskSessions.set(userId, { defaultPriority: "Medium", tasks: [] });
+    }
+    const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
+    await interaction.reply({
+      embeds: [embed],
+      components,
+      files,
+      ephemeral: true
+    });
     return true;
   }
 
