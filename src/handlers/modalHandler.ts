@@ -82,14 +82,16 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     }
 
     const isAppend = customId.split(":")[4] === "append";
-    const deadlineLabel = deadlineStr.trim() ? deadlineStr.trim() : "Today";
+    const deadlineLabel = deadlineStr.trim() ? deadlineStr.trim() : "No deadline";
 
     const newDraftItems = parsedTasks.map(item => ({
       title: item.title,
       estimatedMinutes: item.estimatedMinutes,
+      timerLabel: item.estimatedMinutes ? `${item.estimatedMinutes}m` : "No timer",
       deadline: item.deadline,
       deadlineLabel,
-      priority: item.priority
+      priority: item.priority,
+      priorityExplicit: false
     }));
 
     const existing = draftTaskSessions.get(userId);
@@ -98,6 +100,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     } else {
       draftTaskSessions.set(userId, {
         defaultPriority: priority,
+        selectedIndex: 0,
         tasks: newDraftItems
       });
     }
@@ -119,28 +122,79 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     return true;
   }
 
-  // 1a. Enzo: Customize Draft Task Submission
-  if (customId.startsWith("modal:enzo:draft_edit_task:")) {
+  // 1a. Enzo: Draft Task Name / Custom Timer / Custom Deadline
+  if (customId.startsWith("modal:enzo:draft_name:")) {
     const index = parseInt(customId.split(":")[3] ?? "", 10);
     const session = draftTaskSessions.get(userId);
-    if (!session || isNaN(index) || !session.tasks[index]) {
+    const task = !isNaN(index) ? session?.tasks[index] : undefined;
+    if (!session || !task) {
       await interaction.reply({ content: "⚠️ Draft task no longer exists.", ephemeral: true });
       return true;
     }
 
     const title = interaction.fields.getTextInputValue("draft_title").trim();
-    const durStr = interaction.fields.getTextInputValue("draft_duration").trim();
-    const deadStr = interaction.fields.getTextInputValue("draft_deadline").trim();
-    const prioStr = interaction.fields.getTextInputValue("draft_priority").trim();
+    if (!title) {
+      await interaction.reply({ content: "⚠️ Task name cannot be empty.", ephemeral: true });
+      return true;
+    }
 
-    session.tasks[index] = {
-      title: title || session.tasks[index]!.title,
-      estimatedMinutes: durStr ? parseDurationInput(durStr) : null,
-      deadline: deadStr ? parseDeadlineInput(deadStr) : null,
-      deadlineLabel: deadStr || "Today",
-      priority: normalizePriority(prioStr, session.tasks[index]!.priority)
-    };
+    task.title = title;
+    const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
+    if (interaction.isFromMessage()) {
+      await interaction.deferUpdate();
+      await interaction.editReply({ embeds: [embed], components, files });
+    } else {
+      await interaction.reply({ embeds: [embed], components, files, ephemeral: true });
+    }
+    return true;
+  }
 
+  if (customId.startsWith("modal:enzo:draft_custom_timer:")) {
+    const index = parseInt(customId.split(":")[3] ?? "", 10);
+    const session = draftTaskSessions.get(userId);
+    const task = !isNaN(index) ? session?.tasks[index] : undefined;
+    if (!session || !task) {
+      await interaction.reply({ content: "⚠️ Draft task no longer exists.", ephemeral: true });
+      return true;
+    }
+
+    const raw = interaction.fields.getTextInputValue("draft_timer").trim();
+    const mins = parseDurationInput(raw);
+    if (!mins) {
+      await interaction.reply({ content: "⚠️ Could not understand that duration. Try `20m` or `1h 15m`.", ephemeral: true });
+      return true;
+    }
+
+    task.estimatedMinutes = mins;
+    task.timerLabel = mins >= 60 && mins % 60 === 0 ? `${mins / 60}h` : `${mins}m`;
+    const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
+    if (interaction.isFromMessage()) {
+      await interaction.deferUpdate();
+      await interaction.editReply({ embeds: [embed], components, files });
+    } else {
+      await interaction.reply({ embeds: [embed], components, files, ephemeral: true });
+    }
+    return true;
+  }
+
+  if (customId.startsWith("modal:enzo:draft_custom_deadline:")) {
+    const index = parseInt(customId.split(":")[3] ?? "", 10);
+    const session = draftTaskSessions.get(userId);
+    const task = !isNaN(index) ? session?.tasks[index] : undefined;
+    if (!session || !task) {
+      await interaction.reply({ content: "⚠️ Draft task no longer exists.", ephemeral: true });
+      return true;
+    }
+
+    const raw = interaction.fields.getTextInputValue("draft_deadline").trim();
+    const parsedDate = parseDeadlineInput(raw);
+    if (!parsedDate) {
+      await interaction.reply({ content: "⚠️ Could not parse that date. Try `2026-12-10` or `5d`.", ephemeral: true });
+      return true;
+    }
+
+    task.deadline = parsedDate;
+    task.deadlineLabel = raw;
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
     if (interaction.isFromMessage()) {
       await interaction.deferUpdate();
