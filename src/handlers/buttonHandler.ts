@@ -216,8 +216,10 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
     const result = await completeTask(taskId, userId);
     if (!result) {
+      const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+      await interaction.editReply({ embeds: [embed], components, files });
       await interaction.followUp({
-        content: `⚠️ Could not complete task #${taskId}. It may already be completed or deleted.`,
+        content: `⚠️ Task #${taskId} is no longer in the database (already completed, deleted, or cleared by a server restart). Refreshed your board!`,
         ephemeral: true
       });
       return true;
@@ -290,20 +292,19 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
   // 3b. Enzo: Manage Tasks (Edit / Delete)
   if (customId === "btn:enzo:task_manage") {
+    await interaction.deferReply({ ephemeral: true });
     const pendingTasks = await getUserTasks(userId, "PENDING");
     if (pendingTasks.length === 0) {
-      await interaction.reply({
-        content: "⚠️ You have no active tasks to edit or delete. Add one with **➕ Add Task**!",
-        ephemeral: true
+      await interaction.editReply({
+        content: "⚠️ No active tasks found to edit or delete. Add one with `/add` or **➕ Add Tasks**!"
       });
       return true;
     }
 
     const { content, components } = buildTaskManageCard(pendingTasks);
-    await interaction.reply({
+    await interaction.editReply({
       content,
-      components,
-      ephemeral: true
+      components
     });
     return true;
   }
@@ -328,8 +329,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       await interaction.reply({ content: `⚠️ Task #${taskId} could not be deleted.`, ephemeral: true });
       return true;
     }
-    const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components });
+    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.update({ embeds: [embed], components, files });
     await interaction.followUp({ content: `🗑️ Task **#${taskId}: ${deleted.title}** has been deleted!`, ephemeral: true });
     return true;
   }
