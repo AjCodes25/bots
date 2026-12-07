@@ -93,7 +93,11 @@ function computeTaskElapsedSeconds(session: { status: string; accumulatedSeconds
 export async function buildEnzoDashboard(
   userId: string,
   username: string
-): Promise<{ embed: EmbedBuilder; components: ActionRowBuilder<MessageActionRowComponentBuilder>[] }> {
+): Promise<{
+  embed: EmbedBuilder;
+  components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
+  files: AttachmentBuilder[];
+}> {
   const [pendingTasks, completedTasks, activeTimer, profile] = await Promise.all([
     getUserTasks(userId, "PENDING"),
     getUserTasks(userId, "COMPLETED"),
@@ -101,22 +105,38 @@ export async function buildEnzoDashboard(
     getUserProfile(userId)
   ]);
 
+  const mascotPath = path.join(process.cwd(), "assets", "images", "enzo_mascot.png");
+  const files: AttachmentBuilder[] = [];
+  const hasMascot = fs.existsSync(mascotPath);
+  if (hasMascot) {
+    files.push(new AttachmentBuilder(mascotPath, { name: "enzo_mascot.png" }));
+  }
+
   const studySession = activeStudySessions.get(userId);
   const hasAnyTimer = Boolean(activeTimer || studySession);
 
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayTasks = pendingTasks.filter(t => t.createdAt >= startOfToday);
+  const previousTasks = pendingTasks.filter(t => t.createdAt < startOfToday);
+  const orderedTasks = [...todayTasks, ...previousTasks];
+
   const embed = new EmbedBuilder()
     .setColor(hasAnyTimer ? THEME.SUCCESS : COZY_PURPLE)
-    .setAuthor({ name: `${username}'s Tasks` })
-    .setTitle("📅 Today's Tasks")
+    .setAuthor({ name: `Enzo • ${username}` })
     .setFooter({
       text: profile.currentStreak > 0
-        ? `You've got this! 💪 • 🔥 ${profile.currentStreak}d streak • ✅ ${completedTasks.length} done`
-        : "You've got this! 💪"
+        ? `Stay productive! 💜 • 🔥 ${profile.currentStreak}d streak • ✅ ${completedTasks.length} done`
+        : "Enzo • Stay productive! 💜"
     });
+
+  if (hasMascot) {
+    embed.setThumbnail("attachment://enzo_mascot.png");
+  }
 
   const sections: string[] = [];
 
-  // Improved compact Timer UI (Task Timer or Pomodoro/Study Timer)
+  // Compact Timer UI (only shown when a timer is active)
   if (activeTimer) {
     const estMinutes = activeTimer.task?.estimatedMinutes && activeTimer.task.estimatedMinutes > 0
       ? activeTimer.task.estimatedMinutes
@@ -149,23 +169,28 @@ export async function buildEnzoDashboard(
     );
   }
 
-  // Clean checklist (up to 10 pending tasks)
-  if (pendingTasks.length > 0) {
-    const taskLines = pendingTasks.slice(0, 10).map(t => {
-      const extras: string[] = [];
-      if (t.estimatedMinutes) extras.push(`\`${t.estimatedMinutes}m\``);
-      if (t.deadline) extras.push(`due <t:${Math.floor(t.deadline.getTime() / 1000)}:R>`);
-      const suffix = extras.length > 0 ? ` — ${extras.join(" • ")}` : "";
-      return `☐ **${t.title}**${suffix}`;
-    }).join("\n");
+  const formatTaskLine = (t: Task) => {
+    const extras: string[] = [];
+    if (t.estimatedMinutes) extras.push(`\`${t.estimatedMinutes}m\``);
+    if (t.deadline) extras.push(`due <t:${Math.floor(t.deadline.getTime() / 1000)}:R>`);
+    const suffix = extras.length > 0 ? ` — ${extras.join(" • ")}` : "";
+    return `☐ **${t.title}**${suffix}`;
+  };
 
-    const overflowNote = pendingTasks.length > 10
-      ? `\n*+${pendingTasks.length - 10} more tasks...*`
-      : "";
-
-    sections.push(taskLines + overflowNote);
+  // Section 1: Your tasks (for today)
+  if (todayTasks.length > 0) {
+    const lines = todayTasks.slice(0, 10).map(formatTaskLine).join("\n");
+    const overflow = todayTasks.length > 10 ? `\n*+${todayTasks.length - 10} more...*` : "";
+    sections.push(`**Your tasks :**\n${lines}${overflow}`);
   } else {
-    sections.push("✨ *All caught up! No pending tasks.*\nClick **➕ Add Tasks** below to add some.");
+    sections.push(`**Your tasks :**\n*No tasks for today yet.*`);
+  }
+
+  // Section 2: Pending tasks (from previous days, if any)
+  if (previousTasks.length > 0) {
+    const lines = previousTasks.slice(0, 10).map(formatTaskLine).join("\n");
+    const overflow = previousTasks.length > 10 ? `\n*+${previousTasks.length - 10} more...*` : "";
+    sections.push(`**Pending tasks :**\n${lines}${overflow}`);
   }
 
   embed.setDescription(sections.join("\n\n"));
@@ -173,8 +198,8 @@ export async function buildEnzoDashboard(
   const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
 
   // Component 1 & 2: Clickable Checkbox Buttons (up to 10 tasks across 2 rows of 5)
-  if (pendingTasks.length > 0) {
-    const checkboxTasks = pendingTasks.slice(0, 10);
+  if (orderedTasks.length > 0) {
+    const checkboxTasks = orderedTasks.slice(0, 10);
     for (let i = 0; i < checkboxTasks.length; i += 5) {
       const chunk = checkboxTasks.slice(i, i + 5);
       const checkboxRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
@@ -188,9 +213,9 @@ export async function buildEnzoDashboard(
       components.push(checkboxRow);
     }
 
-    // Overflow dropdown if there are more than 10 pending tasks (stays within Discord's 5-row limit)
-    if (pendingTasks.length > 10) {
-      const checklistOptions = pendingTasks.slice(0, 25).map(t =>
+    // Overflow dropdown if there are more than 10 pending tasks
+    if (orderedTasks.length > 10) {
+      const checklistOptions = orderedTasks.slice(0, 25).map(t =>
         new StringSelectMenuOptionBuilder()
           .setLabel(`#${t.id}: ${t.title.slice(0, 80)}`)
           .setDescription(`Priority: ${t.priority} | Est: ${t.estimatedMinutes ?? 0}m`)
@@ -202,7 +227,7 @@ export async function buildEnzoDashboard(
         .setCustomId(`menu:enzo:checklist:${userId}`)
         .setPlaceholder("☑️ Bulk check off tasks (11+ tasks)...")
         .setMinValues(1)
-        .setMaxValues(Math.min(pendingTasks.length, 25))
+        .setMaxValues(Math.min(orderedTasks.length, 25))
         .addOptions(checklistOptions);
 
       components.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(checklistMenu));
@@ -291,7 +316,7 @@ export async function buildEnzoDashboard(
 
   components.push(row3);
 
-  return { embed, components };
+  return { embed, components, files };
 }
 
 export function buildPrioritySelectCard(): {

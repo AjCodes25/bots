@@ -99,7 +99,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     }
 
     // Provide immediate confirmation + updated Enzo dashboard
-    const { embed: dashEmbed, components: dashComponents } = await buildEnzoDashboard(userId, interaction.user.username);
+    const { embed: dashEmbed, components: dashComponents, files: dashFiles } = await buildEnzoDashboard(userId, interaction.user.username);
 
     const summaryLines = createdTasks.slice(0, 15).map(t => {
       const est = t.estimatedMinutes ? ` \`${t.estimatedMinutes}m\`` : "";
@@ -120,7 +120,8 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
         ? `🎉 Task **#${createdTasks[0]!.id}** created! Here is your updated dashboard:`
         : `🎉 Added **${createdTasks.length} tasks** all at once! Here is your updated dashboard:`,
       embeds: [confirmationEmbed, dashEmbed],
-      components: dashComponents
+      components: dashComponents,
+      files: dashFiles
     });
     return true;
   }

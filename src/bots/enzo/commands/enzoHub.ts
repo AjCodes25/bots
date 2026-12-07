@@ -3,7 +3,7 @@ import {
   type ChatInputCommandInteraction
 } from "discord.js";
 import type { BotCommand } from "../../../types/command.js";
-import { buildEnzoWelcomeCard } from "../../../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard } from "../../../ui/dashboards/enzoDashboard.js";
 
 export const enzoHubCommand: BotCommand = {
   data: new SlashCommandBuilder()
@@ -12,7 +12,7 @@ export const enzoHubCommand: BotCommand = {
 
   async execute(interaction: ChatInputCommandInteraction) {
     await interaction.deferReply();
-    const { embed, components, files } = buildEnzoWelcomeCard(interaction.user.id, interaction.user.username);
+    const { embed, components, files } = await buildEnzoDashboard(interaction.user.id, interaction.user.username);
     await interaction.editReply({
       embeds: [embed],
       components,
