@@ -55,7 +55,7 @@ import {
 
 export function registerCommandHandler(client: Client) {
   client.on(Events.InteractionCreate, async interaction => {
-    // 0. Outliers Modular UI Handlers (Modals, Dropdowns, Buttons)
+    // 0. Bizzies Modular UI Handlers (Modals, Dropdowns, Buttons)
     try {
       if (interaction.isModalSubmit()) {
         const handled = await handleModalInteraction(interaction);
@@ -521,7 +521,7 @@ export function registerCommandHandler(client: Client) {
         const leaders = await getCommunityLeaderboard(10);
         const embed = new EmbedBuilder()
           .setColor(THEME.WARNING)
-          .setTitle("🏆 Outliers Community Consistency Leaderboard")
+          .setTitle("🏆 Bizzies Community Consistency Leaderboard")
           .setDescription(">>> Honoring members who show up every single day. Ranked by streak and points.")
           .setTimestamp();
 
@@ -538,7 +538,7 @@ export function registerCommandHandler(client: Client) {
           );
         }
 
-        embed.setFooter({ text: "Outliers Community • Daily discipline compounds" });
+        embed.setFooter({ text: "Bizzies Community • Daily discipline compounds" });
         await interaction.reply({ embeds: [embed] });
         return;
       }
@@ -547,7 +547,7 @@ export function registerCommandHandler(client: Client) {
         const challenges = await getActiveChallenges(interaction.guildId ?? "default");
         const embed = new EmbedBuilder()
           .setColor(THEME.PRIMARY)
-          .setTitle("🎯 Active Outliers Community Challenges")
+          .setTitle("🎯 Active Bizzies Community Challenges")
           .setDescription(">>> Join community pushes to build deep focus, finish backlogs, or hit new milestones together.")
           .setTimestamp();
 
@@ -609,7 +609,7 @@ export function registerCommandHandler(client: Client) {
           .setDescription(
             `>>> ⏳ **Momentum mode active for <@${interaction.user.id}>!**\nContinuing focus for **10 more minutes**.\nFinishing: <t:${Math.floor(res.endsAt.getTime() / 1000)}:R> (<t:${Math.floor(res.endsAt.getTime() / 1000)}:t>)\n\n*Keep riding the flow state! You will be alerted with your next options when finished.*`
           )
-          .setFooter({ text: "Outliers Study Suite • Ride the flow state" })
+          .setFooter({ text: "Bizzies Study Suite • Ride the flow state" })
           .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
@@ -642,7 +642,7 @@ export function registerCommandHandler(client: Client) {
           .setDescription(
             `>>> ⏳ **Focus session started for <@${interaction.user.id}>!**\nDuration: **25 minutes**\nFinish time: <t:${Math.floor(res.endsAt.getTime() / 1000)}:R> (<t:${Math.floor(res.endsAt.getTime() / 1000)}:t>)\n\n*Put away all distractions and enter flow state. You will be alerted when complete!*`
           )
-          .setFooter({ text: "Outliers Study Suite • Deep Work Protocol" })
+          .setFooter({ text: "Bizzies Study Suite • Deep Work Protocol" })
           .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
@@ -675,7 +675,7 @@ export function registerCommandHandler(client: Client) {
           .setDescription(
             `>>> ⏳ **Deep work session started for <@${interaction.user.id}>!**\nDuration: **50 minutes**\nFinish time: <t:${Math.floor(res.endsAt.getTime() / 1000)}:R> (<t:${Math.floor(res.endsAt.getTime() / 1000)}:t>)\n\n*Lock in on complex problem solving or writing. You will be alerted when complete!*`
           )
-          .setFooter({ text: "Outliers Study Suite • Deep Work Protocol" })
+          .setFooter({ text: "Bizzies Study Suite • Deep Work Protocol" })
           .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
@@ -763,7 +763,7 @@ export function registerCommandHandler(client: Client) {
           .setDescription(
             `>>> 🎯 **Focus block wrapped up for <@${interaction.user.id}>!**\nEvery focused minute compounds toward elite discipline and momentum.\n\n• Check off finished tasks with \`/task list\`\n• Review your consistency streak with \`/dashboard\``
           )
-          .setFooter({ text: "Outliers Community • Rest well and recover" })
+          .setFooter({ text: "Bizzies Community • Rest well and recover" })
           .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
@@ -888,7 +888,7 @@ export function registerCommandHandler(client: Client) {
             iconURL: interaction.user.displayAvatarURL()
           })
           .setTitle("🌅 Morning Check-In Logged!")
-          .setDescription(">>> Great start! Setting clear intentions is how Outliers stay focused.")
+          .setDescription(">>> Great start! Setting clear intentions is how Bizzies stay focused.")
           .addFields({
             name: "🎯 Top Priorities Today",
             value: `>>> ${priorities}`,
@@ -960,7 +960,7 @@ export function registerCommandHandler(client: Client) {
           .setColor(THEME.SUCCESS)
           .setTitle("🎯 Daily Focus Goal Locked In")
           .setDescription(`>>> **Today's North Star:**\n${goal}`)
-          .setFooter({ text: "Outliers Focus • Review with /goals daily" })
+          .setFooter({ text: "Bizzies Focus • Review with /goals daily" })
           .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
@@ -975,7 +975,7 @@ export function registerCommandHandler(client: Client) {
           .setColor(THEME.PURPLE)
           .setTitle("📅 Weekly Objective Locked In")
           .setDescription(`>>> **This Week's Big Target:**\n${goal}`)
-          .setFooter({ text: "Outliers Planning • Review with /goals weekly" })
+          .setFooter({ text: "Bizzies Planning • Review with /goals weekly" })
           .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });

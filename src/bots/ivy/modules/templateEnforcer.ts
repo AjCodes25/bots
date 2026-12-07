@@ -159,7 +159,7 @@ export async function enforceTemplateOnMessage(message: Message): Promise<boolea
     const warningEmbed = new EmbedBuilder()
       .setColor(isRepeated ? THEME.DANGER : THEME.WARNING)
       .setDescription(warningText)
-      .setFooter({ text: "Ivy Moderation • Keeping Outliers organized" })
+      .setFooter({ text: "Ivy Moderation • Keeping Bizzies organized" })
       .setTimestamp();
 
     if ("send" in message.channel) {

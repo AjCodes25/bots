@@ -118,7 +118,7 @@ export const quietRoomCommand: BotCommand = {
         .setColor(THEME.PRIMARY)
         .setTitle("🏛️ Enzo Focus-Room Management Dashboard")
         .setDescription(
-          ">>> **Outliers Quiet Rooms** enforce focus integrity by requiring active work timers and optional visual accountability."
+          ">>> **Bizzies Quiet Rooms** enforce focus integrity by requiring active work timers and optional visual accountability."
         )
         .addFields(
           {

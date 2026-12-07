@@ -177,7 +177,7 @@ export const deadlineCommand: BotCommand = {
 
       const embed = new EmbedBuilder()
         .setColor(THEME.PRIMARY)
-        .setTitle("⚙️ Outliers Member Productivity Preferences")
+        .setTitle("⚙️ Bizzies Member Productivity Preferences")
         .setDescription(">>> Your personal notification rules and timezone configuration:")
         .addFields(
           {
@@ -258,7 +258,7 @@ export const reminderSettingsCommand: BotCommand = {
 
     const embed = new EmbedBuilder()
       .setColor(THEME.PRIMARY)
-      .setTitle("⚙️ Outliers Member Productivity Preferences")
+      .setTitle("⚙️ Bizzies Member Productivity Preferences")
       .setDescription(">>> Your personal notification rules and timezone configuration:")
       .addFields(
         {

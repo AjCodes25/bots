@@ -413,7 +413,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       .setColor(THEME.PRIMARY)
       .setTitle(`📢 ${title}`)
       .setDescription(body)
-      .setFooter({ text: `Announced by ${interaction.user.username} • Outliers Community` })
+      .setFooter({ text: `Announced by ${interaction.user.username} • Bizzies Community` })
       .setTimestamp();
 
     await channel.send({

@@ -15,9 +15,9 @@ export function buildMasterDashboard(): {
 } {
   const embed = new EmbedBuilder()
     .setColor(THEME.PRIMARY)
-    .setTitle("🧭 Outliers Master Operations Menu")
+    .setTitle("🧭 Bizzies Master Operations Menu")
     .setDescription(
-      `>>> Welcome to the **Outliers Ecosystem Hub**.\n` +
+      `>>> Welcome to the **Bizzies Ecosystem Hub**.\n` +
       `Instead of memorizing long slash commands, navigate through interactive menus and pop-up windows below!`
     )
     .addFields(
@@ -37,7 +37,7 @@ export function buildMasterDashboard(): {
         inline: false
       }
     )
-    .setFooter({ text: "Outliers Community Ecosystem • Choose a department to begin" })
+    .setFooter({ text: "Bizzies Community Ecosystem • Choose a department to begin" })
     .setTimestamp();
 
   const selectMenu = new StringSelectMenuBuilder()

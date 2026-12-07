@@ -85,7 +85,7 @@ export function buildDashboardEmbed(user: User, stats: ProductivityStats): Embed
       name: `${user.username}'s Executive Command Center`,
       iconURL: user.displayAvatarURL()
     })
-    .setTitle("📊 Outliers Personal Productivity Dashboard")
+    .setTitle("📊 Bizzies Personal Productivity Dashboard")
     .setDescription(
       `>>> Welcome to your productivity headquarters! Tracking your consistency streaks, completion reliability, and daily output velocity.`
     )
@@ -107,11 +107,11 @@ export function buildDashboardEmbed(user: User, stats: ProductivityStats): Embed
       },
       {
         name: "📈 Output Velocity (Volume)",
-        value: `> • **Past 7 Days:** \`${stats.weeklyCompleted}\` tasks checked off\n> • **Past 30 Days:** \`${stats.monthlyCompleted}\` tasks checked off\n> • **Outliers Points:** ⭐ \`${stats.totalPoints} pts\``,
+        value: `> • **Past 7 Days:** \`${stats.weeklyCompleted}\` tasks checked off\n> • **Past 30 Days:** \`${stats.monthlyCompleted}\` tasks checked off\n> • **Bizzies Points:** ⭐ \`${stats.totalPoints} pts\``,
         inline: false
       }
     )
-    .setFooter({ text: "Outliers • Consistency over intensity. Small daily wins compound." })
+    .setFooter({ text: "Bizzies • Consistency over intensity. Small daily wins compound." })
     .setTimestamp();
 }
 
@@ -124,7 +124,7 @@ export function buildWeeklyReportEmbed(user: User, stats: ProductivityStats): Em
       name: `Weekly Briefing • ${user.username}`,
       iconURL: user.displayAvatarURL()
     })
-    .setTitle("📅 Outliers Weekly Productivity Report")
+    .setTitle("📅 Bizzies Weekly Productivity Report")
     .setDescription(
       `>>> Here is a breakdown of your performance, output velocity, and commitment over the last 7 days.`
     )
@@ -163,7 +163,7 @@ export function buildMonthlyReportEmbed(user: User, stats: ProductivityStats): E
       name: `Monthly Retrospective • ${user.username}`,
       iconURL: user.displayAvatarURL()
     })
-    .setTitle("🏆 Outliers 30-Day Productivity Review")
+    .setTitle("🏆 Bizzies 30-Day Productivity Review")
     .setDescription(
       `>>> A high-level view of your discipline, output volume, and momentum over the past month.`
     )
@@ -184,7 +184,7 @@ export function buildMonthlyReportEmbed(user: User, stats: ProductivityStats): E
         inline: true
       }
     )
-    .setFooter({ text: "Outliers Community • Progress compounding every single day." })
+    .setFooter({ text: "Bizzies Community • Progress compounding every single day." })
     .setTimestamp();
 }
 

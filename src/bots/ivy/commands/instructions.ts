@@ -31,7 +31,7 @@ export const instructionsCommand: BotCommand = {
             .setDescription("Official template to post")
             .addChoices(
               { name: "📜 #rules — Server Rules & Guidelines", value: "RULES" },
-              { name: "👋 #welcome — Welcome to Outliers!", value: "WELCOME" },
+              { name: "👋 #welcome — Welcome to Bizzies!", value: "WELCOME" },
               { name: "📋 #introductions — Introduction Template", value: "INTRODUCTIONS" },
               { name: "💬 #general — General Discussion", value: "GENERAL" },
               { name: "📅 #weekly-goals — Weekly Planning Template", value: "WEEKLY_GOALS" },

@@ -46,7 +46,7 @@ async function deployToClient(token: string, clientId: string, botName: string, 
 
 async function deployAllCommands() {
   console.log("==========================================");
-  console.log("🚀 Outliers Slash Commands Deployment");
+  console.log("🚀 Bizzies Slash Commands Deployment");
   console.log("==========================================");
 
   let enzoSuccess = false;

@@ -105,7 +105,7 @@ export async function handleVoiceStateUpdate(
           .setDescription(
             `>>> Welcome to **${channelName}**! This is a dedicated quiet study room.\nTo maintain focus integrity, members must have an active timer running.\n\n⚠️ **You have ${graceSeconds} seconds to start a timer** using \`/timer start\`, \`/study\`, or \`/task timer start\`.\nIf a timer is not started before the grace period ends, you will be disconnected automatically.`
           )
-          .setFooter({ text: "Outliers Quiet Rooms • Mutual accountability" })
+          .setFooter({ text: "Bizzies Quiet Rooms • Mutual accountability" })
           .setTimestamp();
 
         member.send({ embeds: [warningEmbed] }).catch(() => null);
@@ -119,7 +119,7 @@ export async function handleVoiceStateUpdate(
             const recheckTimer = await getActiveUserTimer(member.id);
             if (!recheckTimer) {
               try {
-                await currentVoice.disconnect("Outliers Quiet Room: No active focus timer started within grace period");
+                await currentVoice.disconnect("Bizzies Quiet Room: No active focus timer started within grace period");
 
                 const disconnectEmbed = new EmbedBuilder()
                   .setColor(THEME.DANGER)
@@ -127,7 +127,7 @@ export async function handleVoiceStateUpdate(
                   .setDescription(
                     `>>> You were disconnected from **${channelName}** because no active focus timer was detected after the ${graceSeconds}-second grace period.\n\n**To rejoin:**\n1. Start a timer with \`/timer start\`, \`/study\`, or \`/task timer start\`.\n2. Reconnect to the channel anytime!`
                   )
-                  .setFooter({ text: "Outliers Quiet Rooms • Focus integrity" })
+                  .setFooter({ text: "Bizzies Quiet Rooms • Focus integrity" })
                   .setTimestamp();
 
                 await member.send({ embeds: [disconnectEmbed] }).catch(() => null);
@@ -168,7 +168,7 @@ export async function handleVoiceStateUpdate(
           .setDescription(
             `>>> Welcome to **${channelName}**! This room requires a camera video stream to encourage shared visual accountability.\n\n⚠️ **Please turn on your camera within ${cameraGraceSeconds} seconds** to remain in this room.\n\n${CAMERA_DISCLAIMER}`
           )
-          .setFooter({ text: "Outliers Quiet Rooms • Visual accountability" })
+          .setFooter({ text: "Bizzies Quiet Rooms • Visual accountability" })
           .setTimestamp();
 
         member.send({ embeds: [warningEmbed] }).catch(() => null);
@@ -180,7 +180,7 @@ export async function handleVoiceStateUpdate(
           if (currentVoice.channelId && quietChannelIds.includes(currentVoice.channelId)) {
             if (!currentVoice.selfVideo) {
               try {
-                await currentVoice.disconnect("Outliers Quiet Room: Camera stream not enabled within grace period");
+                await currentVoice.disconnect("Bizzies Quiet Room: Camera stream not enabled within grace period");
 
                 const disconnectEmbed = new EmbedBuilder()
                   .setColor(THEME.DANGER)
@@ -188,7 +188,7 @@ export async function handleVoiceStateUpdate(
                   .setDescription(
                     `>>> You were disconnected from **${channelName}** because your camera video stream was not enabled after the ${cameraGraceSeconds}-second grace period.\n\n${CAMERA_DISCLAIMER}\n\n**To rejoin:** Toggle your camera on in Discord voice and reconnect!`
                   )
-                  .setFooter({ text: "Outliers Quiet Rooms • Camera-status check" })
+                  .setFooter({ text: "Bizzies Quiet Rooms • Camera-status check" })
                   .setTimestamp();
 
                 await member.send({ embeds: [disconnectEmbed] }).catch(() => null);

@@ -24,7 +24,7 @@ export function buildCheckinPanel(username: string): {
 } {
   const embed = new EmbedBuilder()
     .setColor(THEME.PRIMARY)
-    .setTitle("🌅 Outliers Daily Accountability Hub")
+    .setTitle("🌅 Bizzies Daily Accountability Hub")
     .setDescription(
       `>>> Welcome **${username}**! Consistent morning intention-setting and evening reflection drive compounding results.\nUse the 1-click buttons below to log your check-ins and goals via quick popup forms!`
     )
@@ -45,7 +45,7 @@ export function buildCheckinPanel(username: string): {
         inline: true
       }
     )
-    .setFooter({ text: "Outliers Accountability • Showing up every single day" })
+    .setFooter({ text: "Bizzies Accountability • Showing up every single day" })
     .setTimestamp();
 
   const row1 = new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -157,7 +157,7 @@ export const checkinCommand: BotCommand = {
         })
         .setTitle("🌅 Morning Check-In Logged!")
         .setDescription(
-          `>>> Great start! Setting clear intentions is how Outliers stay focused.`
+          `>>> Great start! Setting clear intentions is how Bizzies stay focused.`
         )
         .addFields(
           {
@@ -263,7 +263,7 @@ export const checkinCommand: BotCommand = {
       embed.setFooter({
         text: sharePublicly
           ? "Shared to community • Private task details were kept hidden."
-          : "Saved privately to your Outliers profile."
+          : "Saved privately to your Bizzies profile."
       });
 
       await interaction.reply({
@@ -278,7 +278,7 @@ export const checkinCommand: BotCommand = {
 export const goalsCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("goals")
-    .setDescription("Set and view your personal Outliers goals")
+    .setDescription("Set and view your personal Bizzies goals")
     .addSubcommand(sub =>
       sub
         .setName("daily")

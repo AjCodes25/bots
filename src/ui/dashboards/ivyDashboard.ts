@@ -85,7 +85,7 @@ export async function buildIvyDashboard(
         .setEmoji("🛡️"),
       new StringSelectMenuOptionBuilder()
         .setLabel("Server Announcements")
-        .setDescription("Compose and publish an official Outliers announcement")
+        .setDescription("Compose and publish an official Bizzies announcement")
         .setValue("section_announcements")
         .setEmoji("📢"),
       new StringSelectMenuOptionBuilder()

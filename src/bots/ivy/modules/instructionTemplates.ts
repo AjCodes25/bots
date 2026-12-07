@@ -1,10 +1,10 @@
 /**
- * Official Outliers Templates & Automated Warning Messages
+ * Official Bizzies Templates & Automated Warning Messages
  */
 
 export const TEMPLATES = {
-  RULES: `**Welcome to Outliers!**
-Outliers is a community for people with different mindsets, ambitions and a willingness to grow. We are here to work on ourselves, stay accountable and help each other make progress.
+  RULES: `**Welcome to Bizzies!**
+Bizzies is a community for people with different mindsets, ambitions and a willingness to grow. We are here to work on ourselves, stay accountable and help each other make progress.
 
 To keep this community useful and comfortable for everyone, please follow these rules:
 
@@ -32,12 +32,12 @@ This is an accountability community, not a competition. You do not have to be pr
 **8. Follow moderator instructions**
 Ivy and the moderation team help maintain the server. Repeated violations may result in warnings or other moderation actions.
 
-*Remember: The goal is progress, not perfection. Respect the community and help make Outliers a productive place for everyone.*`,
+*Remember: The goal is progress, not perfection. Respect the community and help make Bizzies a productive place for everyone.*`,
 
-  WELCOME: `**Welcome to Outliers, <@{member_id}>!**
+  WELCOME: `**Welcome to Bizzies, <@{member_id}>!**
 We're glad to have you here.
 
-Outliers is a space for people who want to think differently, build better habits, work towards meaningful goals and stay accountable.
+Bizzies is a space for people who want to think differently, build better habits, work towards meaningful goals and stay accountable.
 
 **Here's where to get started:**
 • Read the rules in #rules.
@@ -70,7 +70,7 @@ Use the following template to introduce yourself. You don't have to share anythi
 **5. What are your interests or hobbies?**
 [Share a little about yourself.]
 
-**6. What do you hope to gain from Outliers?**
+**6. What do you hope to gain from Bizzies?**
 [Accountability, productivity, connections, motivation, personal growth, etc.]
 
 *A little introduction can be the beginning of a great journey.*`,

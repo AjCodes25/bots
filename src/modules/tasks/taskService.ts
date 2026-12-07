@@ -365,7 +365,7 @@ export function buildTaskListEmbed(
     });
   } else {
     embed.setFooter({
-      text: "Outliers Task Suite • Check off tasks to maintain your streak 🔥"
+      text: "Bizzies Task Suite • Check off tasks to maintain your streak 🔥"
     });
   }
 

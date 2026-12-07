@@ -421,7 +421,7 @@ export function createModActionModal(action: string, targetUserId: string, targe
     .setCustomId("mod_reason")
     .setLabel("Reason for this Moderation Action")
     .setStyle(TextInputStyle.Paragraph)
-    .setPlaceholder("Explain violation of Outliers community standards...")
+    .setPlaceholder("Explain violation of Bizzies community standards...")
     .setRequired(true)
     .setMaxLength(500);
 

@@ -33,7 +33,7 @@ export async function publishOrUpdateInstruction(params: {
       .setColor(THEME.PRIMARY)
       .setTitle(`📌 Instructions • #${channel.name}`)
       .setDescription(instructionText)
-      .setFooter({ text: "Outliers Community Guidelines • Ivy Community Bot" })
+      .setFooter({ text: "Bizzies Community Guidelines • Ivy Community Bot" })
       .setTimestamp();
 
     if (existingRecord && existingRecord.pinnedMessageId) {

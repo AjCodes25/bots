@@ -38,7 +38,7 @@ export function buildStudyStationEmbed(): {
 } {
   const embed = new EmbedBuilder()
     .setColor(THEME.PRIMARY)
-    .setTitle("📚 Outliers Study & Pomodoro Station")
+    .setTitle("📚 Bizzies Study & Pomodoro Station")
     .setDescription(
       ">>> **Welcome to your personal deep work hub!**\nChoose a study block or break below to start an automated countdown timer. The bot will notify you when it's time to rest or start your next block."
     )
@@ -122,7 +122,7 @@ export function buildTimerCompletionPayload(params: {
       .setDescription(
         `>>> 🔔 **Time's up, <@${params.userId}>!**\nYour **${params.durationMinutes}-minute break** has ended. Hope you're refreshed and energized!\n\n**Ready to lock back in?** Choose an option below to dive back into deep work:`
       )
-      .setFooter({ text: "Outliers Study System • Deep Work Protocol" })
+      .setFooter({ text: "Bizzies Study System • Deep Work Protocol" })
       .setTimestamp();
 
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -164,7 +164,7 @@ export function buildTimerCompletionPayload(params: {
       `⏹️ **3. Halt or take a break?**\n` +
       `Hydrate, rest your eyes, or wrap up your session for today.`
     )
-    .setFooter({ text: "Outliers Focus Engine • 100% Focus Interval Reached" })
+    .setFooter({ text: "Bizzies Focus Engine • 100% Focus Interval Reached" })
     .setTimestamp();
 
   // Row 1: Did the work complete?

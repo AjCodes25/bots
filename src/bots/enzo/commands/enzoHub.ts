@@ -13,12 +13,12 @@ export const enzoHubCommand: BotCommand = {
     const embed = new EmbedBuilder()
       .setColor(THEME.PRIMARY)
       .setAuthor({
-        name: `${client.user.username} • Outliers Productivity Hub`,
+        name: `${client.user.username} • Bizzies Productivity Hub`,
         iconURL: client.user.displayAvatarURL()
       })
-      .setTitle("🚀 Outliers Productivity & Accountability System")
+      .setTitle("🚀 Bizzies Productivity & Accountability System")
       .setDescription(
-        ">>> Welcome to **Outliers**! Your personal productivity assistant and community accountability system. Below is your complete guide to all commands."
+        ">>> Welcome to **Bizzies**! Your personal productivity assistant and community accountability system. Below is your complete guide to all commands."
       )
       .addFields(
         {
@@ -28,7 +28,7 @@ export const enzoHubCommand: BotCommand = {
             "`/task menu` • Interactive Task Hub (Buttons + Popup Modal Forms)",
             "`/study` • 1-Click Pomodoro & Study Station (25m/50m/Break timers)",
             "`/checkin menu` • Daily Accountability Hub (Morning, Night & Goals)",
-            "`/community menu` • Outliers Community Hub (Leaderboard & Challenges)"
+            "`/community menu` • Bizzies Community Hub (Leaderboard & Challenges)"
           ].join("\n"),
           inline: false
         },
@@ -109,7 +109,7 @@ export const enzoHubCommand: BotCommand = {
         }
       )
       .setFooter({
-        text: "Outliers Community • Consistency over intensity. Build daily!",
+        text: "Bizzies Community • Consistency over intensity. Build daily!",
         iconURL: interaction.guild?.iconURL() ?? client.user.displayAvatarURL()
       })
       .setTimestamp();

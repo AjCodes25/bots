@@ -166,7 +166,7 @@ async function startBot() {
     }
 
   } catch (error) {
-    console.error("Failed to start Outliers Bot Suite:", error);
+    console.error("Failed to start Bizzies Bot Suite:", error);
     await prisma.$disconnect();
     process.exit(1);
   }
@@ -175,7 +175,7 @@ async function startBot() {
 let healthServer: http.Server | null = null;
 
 async function shutdown() {
-  console.log("Shutting down Outliers Bot Suite...");
+  console.log("Shutting down Bizzies Bot Suite...");
   if (healthServer) healthServer.close();
   if (enzoClient) enzoClient.destroy();
   if (ivyClient) ivyClient.destroy();

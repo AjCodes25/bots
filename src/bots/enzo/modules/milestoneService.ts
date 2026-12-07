@@ -40,7 +40,7 @@ export const MILESTONES: MilestoneDef[] = [
   {
     key: "STREAK_30",
     category: "STREAK",
-    title: "💎 30-Day Outliers Titan",
+    title: "💎 30-Day Bizzies Titan",
     description: "Achieved an elite 30-day consistency streak! True masterclass in discipline.",
     icon: "💎",
     check: s => s.currentStreak >= 30
@@ -185,9 +185,9 @@ export async function checkAndAwardMilestones(params: {
             .setColor(THEME.WARNING)
             .setTitle(`🎉 Community Milestone Unlocked! ${milestone.icon}`)
             .setDescription(
-              `>>> 🏆 **Huge Congratulations, <@${params.userId}>!**\nYou just achieved **${milestone.title}**!\n\n*${milestone.description}*\n\nConsistency compounds into extraordinary results. The Outliers community honors your dedication!`
+              `>>> 🏆 **Huge Congratulations, <@${params.userId}>!**\nYou just achieved **${milestone.title}**!\n\n*${milestone.description}*\n\nConsistency compounds into extraordinary results. The Bizzies community honors your dedication!`
             )
-            .setFooter({ text: "Outliers Milestones • Honoring daily discipline" })
+            .setFooter({ text: "Bizzies Milestones • Honoring daily discipline" })
             .setTimestamp();
 
           await channel.send({

@@ -44,10 +44,10 @@ export async function handleGuildMemberAdd(member: GuildMember): Promise<void> {
         const embed = new EmbedBuilder()
           .setColor(THEME.PRIMARY)
           .setAuthor({
-            name: `Welcome to Outliers • ${member.user.username}`,
+            name: `Welcome to Bizzies • ${member.user.username}`,
             iconURL: member.user.displayAvatarURL()
           })
-          .setTitle("👋 Welcome to Outliers!")
+          .setTitle("👋 Welcome to Bizzies!")
           .setDescription(text)
           .setThumbnail(member.user.displayAvatarURL())
           .setFooter({ text: "Ivy Community Manager • Let's grow together!" })

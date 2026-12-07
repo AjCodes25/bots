@@ -70,7 +70,7 @@ export const birthdayCommand: BotCommand = {
         .setColor(THEME.SUCCESS)
         .setTitle("🎂 Birthday Registered!")
         .setDescription(
-          `>>> **Date:** \`${MONTHS[month - 1]} ${day}\`\n**Celebration Greeting:** ${isPublic ? "🟢 `Publicly Announced`" : "🔒 `Private / No Public Greeting`"}\n\n*Thank you for sharing with the Outliers community!*`
+          `>>> **Date:** \`${MONTHS[month - 1]} ${day}\`\n**Celebration Greeting:** ${isPublic ? "🟢 `Publicly Announced`" : "🔒 `Private / No Public Greeting`"}\n\n*Thank you for sharing with the Bizzies community!*`
         )
         .setFooter({ text: "Use /birthday set to update anytime." })
         .setTimestamp();

@@ -48,7 +48,7 @@ export const announceCommand: BotCommand = {
   async execute(interaction: ChatInputCommandInteraction) {
     const channel = interaction.options.getChannel("channel", true) as TextChannel;
     const message = interaction.options.getString("message", true);
-    const title = interaction.options.getString("title") || "📢 Outliers Community Announcement";
+    const title = interaction.options.getString("title") || "📢 Bizzies Community Announcement";
     const mention = interaction.options.getString("mention") || "none";
 
     const embed = new EmbedBuilder()
@@ -56,7 +56,7 @@ export const announceCommand: BotCommand = {
       .setTitle(title)
       .setDescription(`>>> ${message}`)
       .setFooter({
-        text: `Published by ${interaction.user.username} • Outliers Community`,
+        text: `Published by ${interaction.user.username} • Bizzies Community`,
         iconURL: interaction.user.displayAvatarURL()
       })
       .setTimestamp();

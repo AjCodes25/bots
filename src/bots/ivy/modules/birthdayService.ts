@@ -60,11 +60,11 @@ export async function checkDailyBirthdays(client: Client): Promise<void> {
         if (channel && channel.isSendable()) {
           const embed = new EmbedBuilder()
             .setColor(THEME.WARNING)
-            .setTitle("🎂 Happy Birthday from Outliers! 🎉")
+            .setTitle("🎂 Happy Birthday from Bizzies! 🎉")
             .setDescription(
               `>>> 🎈 **Wishing a fantastic Birthday to <@${bday.userId}>!**\nThank you for being an inspiring part of our community. May this year bring you focus, discipline, high achievement, and personal growth!`
             )
-            .setFooter({ text: "Outliers Birthdays • Celebrating our community members" })
+            .setFooter({ text: "Bizzies Birthdays • Celebrating our community members" })
             .setTimestamp();
 
           await channel.send({

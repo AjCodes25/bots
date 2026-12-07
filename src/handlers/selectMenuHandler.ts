@@ -393,7 +393,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
     if (section === "section_instructions") {
       const templateMenu = new StringSelectMenuBuilder()
         .setCustomId("menu:ivy:instruction_template_pick")
-        .setPlaceholder("📜 Choose an Outliers Instruction Template to Post...")
+        .setPlaceholder("📜 Choose an Bizzies Instruction Template to Post...")
         .addOptions(
           new StringSelectMenuOptionBuilder().setLabel("Rules Guidelines (#rules)").setValue("RULES").setEmoji("📜"),
           new StringSelectMenuOptionBuilder().setLabel("Welcome Roadmap (#welcome)").setValue("WELCOME").setEmoji("👋"),
@@ -407,7 +407,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
       );
 
       await interaction.update({
-        content: "### 📜 Channel Instructions & Official Outliers Templates\nSelect a template below to publish or pin:",
+        content: "### 📜 Channel Instructions & Official Bizzies Templates\nSelect a template below to publish or pin:",
         embeds: [],
         components: [
           new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(templateMenu),

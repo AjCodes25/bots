@@ -36,7 +36,7 @@ export function buildTaskPanel(username: string): {
 } {
   const embed = new EmbedBuilder()
     .setColor(THEME.PRIMARY)
-    .setTitle("📋 Outliers Task Command Hub")
+    .setTitle("📋 Bizzies Task Command Hub")
     .setDescription(
       `>>> Welcome **${username}**! Manage your tasks easily using the 1-click buttons below. No complicated command syntax needed!`
     )
@@ -57,7 +57,7 @@ export function buildTaskPanel(username: string): {
         inline: true
       }
     )
-    .setFooter({ text: "Outliers Task System • 1-Click Control Panel" })
+    .setFooter({ text: "Bizzies Task System • 1-Click Control Panel" })
     .setTimestamp();
 
   const row1 = new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -92,7 +92,7 @@ export function buildTaskPanel(username: string): {
 export const taskCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("task")
-    .setDescription("Outliers Personal Task Management System")
+    .setDescription("Bizzies Personal Task Management System")
     .addSubcommand(sub =>
       sub
         .setName("menu")
@@ -621,7 +621,7 @@ export const taskCommand: BotCommand = {
             inline: true
           }
         )
-        .setFooter({ text: "Progress logged to your Outliers Productivity Profile!" })
+        .setFooter({ text: "Progress logged to your Bizzies Productivity Profile!" })
         .setTimestamp();
 
       await interaction.reply({ embeds: [embed], ephemeral: true });

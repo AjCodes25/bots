@@ -34,10 +34,10 @@ export function buildWelcomeEmbed(
   member: GuildMember,
   settings: GuildSettings
 ): EmbedBuilder {
-  const defaultDesc = `**Welcome to Outliers, <@${member.id}>!**
+  const defaultDesc = `**Welcome to Bizzies, <@${member.id}>!**
 We're glad to have you here.
 
-Outliers is a space for people who want to think differently, build better habits, work towards meaningful goals and stay accountable.
+Bizzies is a space for people who want to think differently, build better habits, work towards meaningful goals and stay accountable.
 
 **Here's where to get started:**
 • Read the rules in #rules.

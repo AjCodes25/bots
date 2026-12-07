@@ -64,7 +64,7 @@ export const productivityCommand: BotCommand = {
         .setColor(THEME.WARNING)
         .setTitle(`🔥 ${interaction.user.username}'s Consistency Streak`)
         .setDescription(
-          `>>> Consistency is the core foundation of **Outliers**. Complete at least one task every day to keep your momentum alive!`
+          `>>> Consistency is the core foundation of **Bizzies**. Complete at least one task every day to keep your momentum alive!`
         )
         .addFields(
           {
@@ -83,7 +83,7 @@ export const productivityCommand: BotCommand = {
             inline: true
           },
           {
-            name: "⭐ Outliers Points",
+            name: "⭐ Bizzies Points",
             value: `\`${stats.totalPoints} points\``,
             inline: true
           }
@@ -113,7 +113,7 @@ export const productivityCommand: BotCommand = {
 export const dashboardCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("dashboard")
-    .setDescription("Open your personal Outliers productivity dashboard"),
+    .setDescription("Open your personal Bizzies productivity dashboard"),
 
   async execute(interaction: ChatInputCommandInteraction) {
     const stats = await calculateUserStats(interaction.user.id);

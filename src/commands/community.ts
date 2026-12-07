@@ -25,9 +25,9 @@ export function buildCommunityPanel(username: string): {
 } {
   const embed = new EmbedBuilder()
     .setColor(THEME.WARNING)
-    .setTitle("🏛️ Outliers Community & Accountability Hub")
+    .setTitle("🏛️ Bizzies Community & Accountability Hub")
     .setDescription(
-      `>>> Welcome **${username}** to the Outliers community headquarters! Tap any button below for instant 1-click access.`
+      `>>> Welcome **${username}** to the Bizzies community headquarters! Tap any button below for instant 1-click access.`
     )
     .addFields(
       {
@@ -46,7 +46,7 @@ export function buildCommunityPanel(username: string): {
         inline: true
       }
     )
-    .setFooter({ text: "Outliers Community • Collective accountability breeds excellence" })
+    .setFooter({ text: "Bizzies Community • Collective accountability breeds excellence" })
     .setTimestamp();
 
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -74,7 +74,7 @@ export const communityCommand: BotCommand = {
     .addSubcommand(sub =>
       sub
         .setName("menu")
-        .setDescription("Open the Outliers Community Hub (Buttons & Quick Access)")
+        .setDescription("Open the Bizzies Community Hub (Buttons & Quick Access)")
     )
     .addSubcommand(sub =>
       sub
@@ -101,7 +101,7 @@ export const communityCommand: BotCommand = {
     .addSubcommand(sub =>
       sub
         .setName("challenges")
-        .setDescription("View active Outliers community productivity challenges")
+        .setDescription("View active Bizzies community productivity challenges")
     ),
 
   async execute(interaction: ChatInputCommandInteraction) {
@@ -120,7 +120,7 @@ export const communityCommand: BotCommand = {
 
       const embed = new EmbedBuilder()
         .setColor(THEME.WARNING)
-        .setTitle("🏆 Outliers Community Consistency Leaderboard")
+        .setTitle("🏆 Bizzies Community Consistency Leaderboard")
         .setDescription(
           ">>> Honoring members who show up every single day. Ranked by active streak and points."
         )
@@ -177,7 +177,7 @@ export const communityCommand: BotCommand = {
           .setDescription(
             `>>> You are now paired with <@${partnerUser.id}>! Support each other, verify daily commitments, and push each other to stay consistent.`
           )
-          .setFooter({ text: "Outliers Partner Protocol • Mutual growth" })
+          .setFooter({ text: "Bizzies Partner Protocol • Mutual growth" })
           .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
@@ -204,7 +204,7 @@ export const communityCommand: BotCommand = {
 
       const embed = new EmbedBuilder()
         .setColor(THEME.PRIMARY)
-        .setTitle("🎯 Active Outliers Community Challenges")
+        .setTitle("🎯 Active Bizzies Community Challenges")
         .setDescription(
           ">>> Join community-wide pushes to build deep focus, finish backlogs, or hit new milestones together."
         )
@@ -231,14 +231,14 @@ export const communityCommand: BotCommand = {
 export const leaderboardCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("leaderboard")
-    .setDescription("View top Outliers community members by consistency streak and points"),
+    .setDescription("View top Bizzies community members by consistency streak and points"),
 
   async execute(interaction: ChatInputCommandInteraction) {
     const leaders = await getCommunityLeaderboard(10);
 
     const embed = new EmbedBuilder()
       .setColor(THEME.WARNING)
-      .setTitle("🏆 Outliers Community Consistency Leaderboard")
+      .setTitle("🏆 Bizzies Community Consistency Leaderboard")
       .setDescription(
         ">>> Honoring members who show up every single day. Ranked by active streak and points."
       )

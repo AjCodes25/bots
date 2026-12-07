@@ -15,7 +15,7 @@ import { THEME } from "../../utils/theme.js";
  * and fires 24h, 3h, 30m, and Overdue alerts!
  */
 export function initDeadlineScheduler(client: Client) {
-  console.log("🎯 Outliers Deadline Tracking Engine initialized.");
+  console.log("🎯 Bizzies Deadline Tracking Engine initialized.");
 
   setInterval(async () => {
     try {
@@ -128,7 +128,7 @@ async function deliverDeadlineNotification(
           inline: true
         }
       )
-      .setFooter({ text: "Outliers Productivity • Click below to mark done!" })
+      .setFooter({ text: "Bizzies Productivity • Click below to mark done!" })
       .setTimestamp();
 
     if (task.description) {
