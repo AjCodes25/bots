@@ -31,7 +31,7 @@ import {
   resumeTaskTimer,
   stopTaskTimer
 } from "../bots/enzo/modules/taskTimerService.js";
-import { getUserTasks, completeTask, deleteTask, createTask } from "../modules/tasks/taskService.js";
+import { getUserTasks, completeTask, deleteTask, createTask, editTask } from "../modules/tasks/taskService.js";
 import { startStudySession, cancelStudySession } from "../modules/study/studyService.js";
 import { getGuildSettings, updateGuildSettings } from "../services/guildService.js";
 import { buildWelcomeEmbed } from "../modules/welcome/welcomeService.js";
@@ -130,11 +130,16 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
   if (customId === "btn:enzo:draft_remove") {
     const session = draftTaskSessions.get(userId);
-    if (!session || session.tasks.length <= 1) {
+    const minRemaining = session?.mode === "edit" ? 0 : 1;
+    if (!session || session.tasks.length <= minRemaining) {
       await interaction.reply({ content: "⚠️ You must keep at least 1 task row.", ephemeral: true });
       return true;
     }
-    session.tasks.splice(session.selectedIndex, 1);
+    const [removed] = session.tasks.splice(session.selectedIndex, 1);
+    if (removed?.existingId) {
+      session.deletedIds = session.deletedIds ?? [];
+      session.deletedIds.push(removed.existingId);
+    }
     session.selectedIndex = Math.max(0, Math.min(session.selectedIndex, session.tasks.length - 1));
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
     await interaction.update({ embeds: [embed], components, files });
@@ -144,7 +149,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   if (customId === "btn:enzo:draft_cancel") {
     draftTaskSessions.delete(userId);
     await interaction.update({
-      content: "✖️ Cancelled adding tasks.",
+      content: "✖️ Cancelled.",
       embeds: [],
       components: [],
       files: []
@@ -155,30 +160,46 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   if (customId === "btn:enzo:draft_save") {
     const session = draftTaskSessions.get(userId);
     const validTasks = (session?.tasks ?? []).filter(t => t.title.trim().length > 0);
-    if (validTasks.length === 0) {
+    const deletedIds = session?.deletedIds ?? [];
+    if (validTasks.length === 0 && deletedIds.length === 0) {
       await interaction.reply({ content: "⚠️ Please enter at least one non-empty task name.", ephemeral: true });
       return true;
     }
 
     await interaction.deferUpdate();
 
-    const saved = [];
+    for (const delId of deletedIds) {
+      await deleteTask(delId, userId);
+    }
+
     for (const item of validTasks) {
-      const created = await createTask({
-        userId,
-        guildId,
-        title: item.title.trim(),
-        priority: item.priority,
-        category: "Personal",
-        deadline: item.deadline,
-        estimatedMinutes: item.estimatedMinutes
-      });
-      saved.push(created);
+      if (item.existingId) {
+        await editTask(item.existingId, userId, {
+          title: item.title.trim(),
+          priority: item.priority,
+          deadline: item.deadline,
+          estimatedMinutes: item.estimatedMinutes
+        });
+      } else {
+        await createTask({
+          userId,
+          guildId,
+          title: item.title.trim(),
+          priority: item.priority,
+          category: "Personal",
+          deadline: item.deadline,
+          estimatedMinutes: item.estimatedMinutes
+        });
+      }
     }
     draftTaskSessions.delete(userId);
 
+    const summaryParts: string[] = [];
+    if (validTasks.length > 0) summaryParts.push(`Saved **${validTasks.length}** task(s)`);
+    if (deletedIds.length > 0) summaryParts.push(`Deleted **${deletedIds.length}** task(s)`);
+
     await interaction.editReply({
-      content: `✅ Saved **${saved.length}** task(s)! Posted to the channel.`,
+      content: `✅ ${summaryParts.join(" & ")}! Posted updated board to the channel.`,
       embeds: [],
       components: [],
       files: []
@@ -290,21 +311,38 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     return true;
   }
 
-  // 3b. Enzo: Manage Tasks (Edit / Delete)
+  // 3b. Enzo: Manage Tasks (Edit / Delete) -> Opens the cute Draft Card UI directly!
   if (customId === "btn:enzo:task_manage") {
     await interaction.deferReply({ ephemeral: true });
     const pendingTasks = await getUserTasks(userId, "PENDING");
     if (pendingTasks.length === 0) {
       await interaction.editReply({
-        content: "⚠️ No active tasks found to edit or delete. Add one with `/add` or **➕ Add Tasks**!"
+        content: "⚠️ No active tasks found to edit or delete. Add one with `/add task` or **➕ Add Tasks**!"
       });
       return true;
     }
 
-    const { content, components } = buildTaskManageCard(pendingTasks);
+    draftTaskSessions.set(userId, {
+      mode: "edit",
+      defaultPriority: "Medium",
+      selectedIndex: 0,
+      deletedIds: [],
+      tasks: pendingTasks.slice(0, 25).map(t => ({
+        existingId: t.id,
+        title: t.title,
+        estimatedMinutes: t.estimatedMinutes ?? null,
+        deadline: t.deadline ?? null,
+        deadlineLabel: t.deadline ? t.deadline.toISOString().slice(0, 10) : "No deadline",
+        priority: t.priority,
+        priorityManuallySet: true
+      }))
+    });
+
+    const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
     await interaction.editReply({
-      content,
-      components
+      embeds: [embed],
+      components,
+      files
     });
     return true;
   }

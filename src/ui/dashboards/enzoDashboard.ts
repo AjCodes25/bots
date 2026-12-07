@@ -20,6 +20,7 @@ import { THEME, renderProgressBar } from "../../utils/theme.js";
 const COZY_PURPLE = 0x8B5CF6;
 
 export interface DraftTaskItem {
+  existingId?: number;
   title: string;
   estimatedMinutes: number | null;
   deadline: Date | null;
@@ -29,9 +30,11 @@ export interface DraftTaskItem {
 }
 
 export interface DraftTaskSession {
+  mode?: "add" | "edit";
   defaultPriority: string;
   selectedIndex: number;
   tasks: DraftTaskItem[];
+  deletedIds?: number[];
 }
 
 export const draftTaskSessions = new Map<string, DraftTaskSession>();
@@ -84,9 +87,11 @@ export function buildAddTasksDraftCard(
   const embed = new EmbedBuilder()
     .setColor(COZY_PURPLE)
     .setAuthor({ name: `Enzo • ${username}` })
-    .setTitle("Add Tasks (All at Once)")
+    .setTitle(session.mode === "edit" ? "Edit Tasks (All at Once)" : "Add Tasks (All at Once)")
     .setDescription(
-      `*Add your tasks and stay productive! ✨*\n\n` +
+      (session.mode === "edit"
+        ? `*Update your tasks and click Save Tasks! ✨*\n\n`
+        : `*Add your tasks and stay productive! ✨*\n\n`) +
       `${taskLines}\n\n` +
       `⭐ **Default Priority:** ${formatDraftPriority(session.defaultPriority)}`
     )
@@ -162,6 +167,11 @@ export function buildAddTasksDraftCard(
   }
 
   // Row 5: + Add Task | Remove | Save Tasks | Cancel
+  const canRemove = session.mode === "edit" ? session.tasks.length > 0 : session.tasks.length > 1;
+  const canSave = session.mode === "edit"
+    ? session.tasks.length > 0 || (session.deletedIds?.length ?? 0) > 0
+    : session.tasks.length > 0;
+
   const actionRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(`btn:enzo:draft_add_more:${userId}`)
@@ -173,13 +183,13 @@ export function buildAddTasksDraftCard(
       .setLabel("Remove")
       .setEmoji("🗑️")
       .setStyle(ButtonStyle.Secondary)
-      .setDisabled(session.tasks.length <= 1),
+      .setDisabled(!canRemove),
     new ButtonBuilder()
       .setCustomId(`btn:enzo:draft_save:${userId}`)
       .setLabel("Save Tasks")
       .setEmoji("✔️")
       .setStyle(ButtonStyle.Primary)
-      .setDisabled(session.tasks.length === 0),
+      .setDisabled(!canSave),
     new ButtonBuilder()
       .setCustomId(`btn:enzo:draft_cancel:${userId}`)
       .setLabel("Cancel")
