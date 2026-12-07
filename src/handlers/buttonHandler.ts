@@ -4,6 +4,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  MessageFlags,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   UserSelectMenuBuilder,
@@ -205,7 +206,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       files: []
     });
 
-    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username, { publicOnly: true });
     await interaction.followUp({
       embeds: [embed],
       components,
@@ -235,9 +236,11 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
     await interaction.deferUpdate();
 
+    const isPublicMessage = !interaction.message.flags.has(MessageFlags.Ephemeral);
+
     const result = await completeTask(taskId, userId);
     if (!result) {
-      const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+      const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username, { publicOnly: isPublicMessage });
       await interaction.editReply({ embeds: [embed], components, files });
       await interaction.followUp({
         content: `⚠️ Task #${taskId} is no longer in the database (already completed, deleted, or cleared by a server restart). Refreshed your board!`,
@@ -246,7 +249,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       return true;
     }
 
-    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username, { publicOnly: isPublicMessage });
     await interaction.editReply({ embeds: [embed], components, files });
     await interaction.followUp({
       content: `✅ Checked off **#${taskId}: ${result.task.title}**! Streak: \`${result.streakInfo.currentStreak}d\` 🔥`,

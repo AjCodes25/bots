@@ -209,7 +209,8 @@ function computeTaskElapsedSeconds(session: { status: string; accumulatedSeconds
 
 export async function buildEnzoDashboard(
   userId: string,
-  username: string
+  username: string,
+  options?: { publicOnly?: boolean }
 ): Promise<{
   embed: EmbedBuilder;
   components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
@@ -363,69 +364,71 @@ export async function buildEnzoDashboard(
     }
   }
 
-  // Component 3: Single Clean Control Row
-  const row2 = new ActionRowBuilder<MessageActionRowComponentBuilder>();
+  if (!options?.publicOnly) {
+    // Component 3: Single Clean Control Row (private dashboard only)
+    const row2 = new ActionRowBuilder<MessageActionRowComponentBuilder>();
 
-  row2.addComponents(
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:task_add:${userId}`)
-      .setLabel("➕ Add Tasks")
-      .setStyle(ButtonStyle.Primary)
-  );
-
-  if (activeTimer) {
     row2.addComponents(
       new ButtonBuilder()
-        .setCustomId(`btn:enzo:timer_pause:${userId}`)
-        .setLabel(activeTimer.status === "PAUSED" ? "▶️ Resume" : "⏸️ Pause")
-        .setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder()
-        .setCustomId(`btn:enzo:timer_stop:${userId}`)
-        .setLabel("⏹️ Stop")
-        .setStyle(ButtonStyle.Danger),
-      new ButtonBuilder()
-        .setCustomId(`btn:enzo:view_clock:${userId}`)
-        .setLabel("⏱️ Timer")
-        .setStyle(ButtonStyle.Secondary)
+        .setCustomId(`btn:enzo:task_add:${userId}`)
+        .setLabel("➕ Add Tasks")
+        .setStyle(ButtonStyle.Primary)
     );
-  } else if (studySession) {
-    row2.addComponents(
-      new ButtonBuilder()
-        .setCustomId(`btn:enzo:view_clock:${userId}`)
-        .setLabel("⏱️ Timer")
-        .setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder()
-        .setCustomId(`btn:enzo:halt_session:${userId}`)
-        .setLabel("⏹️ Stop")
-        .setStyle(ButtonStyle.Danger)
-    );
-  } else {
-    if (pendingTasks.length > 0) {
+
+    if (activeTimer) {
       row2.addComponents(
         new ButtonBuilder()
-          .setCustomId(`btn:enzo:timer_start_picker:${userId}`)
+          .setCustomId(`btn:enzo:timer_pause:${userId}`)
+          .setLabel(activeTimer.status === "PAUSED" ? "▶️ Resume" : "⏸️ Pause")
+          .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:timer_stop:${userId}`)
+          .setLabel("⏹️ Stop")
+          .setStyle(ButtonStyle.Danger),
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:view_clock:${userId}`)
           .setLabel("⏱️ Timer")
           .setStyle(ButtonStyle.Secondary)
       );
+    } else if (studySession) {
+      row2.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:view_clock:${userId}`)
+          .setLabel("⏱️ Timer")
+          .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:halt_session:${userId}`)
+          .setLabel("⏹️ Stop")
+          .setStyle(ButtonStyle.Danger)
+      );
+    } else {
+      if (pendingTasks.length > 0) {
+        row2.addComponents(
+          new ButtonBuilder()
+            .setCustomId(`btn:enzo:timer_start_picker:${userId}`)
+            .setLabel("⏱️ Timer")
+            .setStyle(ButtonStyle.Secondary)
+        );
+      }
+      row2.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:pomo_25_5:${userId}`)
+          .setLabel("🍅 25m")
+          .setStyle(ButtonStyle.Secondary)
+      );
     }
-    row2.addComponents(
-      new ButtonBuilder()
-        .setCustomId(`btn:enzo:pomo_25_5:${userId}`)
-        .setLabel("🍅 25m")
-        .setStyle(ButtonStyle.Secondary)
-    );
-  }
 
-  if (pendingTasks.length > 0) {
-    row2.addComponents(
-      new ButtonBuilder()
-        .setCustomId(`btn:enzo:task_manage:${userId}`)
-        .setLabel("✏️ Edit")
-        .setStyle(ButtonStyle.Secondary)
-    );
-  }
+    if (pendingTasks.length > 0) {
+      row2.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:task_manage:${userId}`)
+          .setLabel("✏️ Edit")
+          .setStyle(ButtonStyle.Secondary)
+      );
+    }
 
-  components.push(row2);
+    components.push(row2);
+  }
 
   return { embed, components, files };
 }

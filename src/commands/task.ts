@@ -328,7 +328,7 @@ export const taskCommand: BotCommand = {
             .setStyle(ButtonStyle.Success)
         );
 
-        await interaction.reply({ embeds: [embed], components: [row] });
+        await interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
         return;
       }
 
@@ -361,7 +361,7 @@ export const taskCommand: BotCommand = {
             .setStyle(ButtonStyle.Danger)
         );
 
-        await interaction.reply({ embeds: [embed], components: [row] });
+        await interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
         return;
       }
 
@@ -392,7 +392,7 @@ export const taskCommand: BotCommand = {
             .setStyle(ButtonStyle.Danger)
         );
 
-        await interaction.reply({ embeds: [embed], components: [row] });
+        await interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
         return;
       }
 
@@ -439,7 +439,7 @@ export const taskCommand: BotCommand = {
           .setFooter({ text: "Time logged to your Enzo Productivity Profile & Streaks!" })
           .setTimestamp();
 
-        await interaction.reply({ embeds: [embed] });
+        await interaction.reply({ embeds: [embed], ephemeral: true });
         return;
       }
 

@@ -172,7 +172,7 @@ export const timerCommand: BotCommand = {
         .setFooter({ text: "Stay focused! The bot will alert you when time is up." })
         .setTimestamp();
 
-      await interaction.reply({ embeds: [embed], components: [row] });
+      await interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
       return;
     }
 
@@ -203,7 +203,7 @@ export const timerCommand: BotCommand = {
         .setFooter({ text: "Lock in! Put away distractions until the timer ends." })
         .setTimestamp();
 
-      await interaction.reply({ embeds: [embed], components: [row] });
+      await interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
       return;
     }
 
@@ -240,7 +240,8 @@ export const timerCommand: BotCommand = {
       }
 
       await interaction.reply({
-        content: "⏹️ Your active focus timer has been stopped and cancelled."
+        content: "⏹️ Your active focus timer has been stopped and cancelled.",
+        ephemeral: true
       });
       return;
     }

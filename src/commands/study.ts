@@ -12,7 +12,7 @@ export const studyCommand: BotCommand = {
 
   async execute(interaction: ChatInputCommandInteraction) {
     const { embed, components } = buildStudyStationEmbed();
-    await interaction.reply({ embeds: [embed], components });
+    await interaction.reply({ embeds: [embed], components, ephemeral: true });
   }
 };
 
