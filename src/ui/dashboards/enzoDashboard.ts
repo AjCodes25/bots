@@ -222,10 +222,23 @@ export async function buildEnzoDashboard(
   const studySession = activeStudySessions.get(userId);
   const hasAnyTimer = Boolean(activeTimer || studySession);
 
+  const priorityRank = (priority: string): number => {
+    switch (priority.toLowerCase()) {
+      case "high":
+        return 0;
+      case "medium":
+        return 1;
+      case "low":
+      default:
+        return 2;
+    }
+  };
+  const byPriority = (a: Task, b: Task) => priorityRank(a.priority) - priorityRank(b.priority);
+
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const todayTasks = pendingTasks.filter(t => t.createdAt >= startOfToday);
-  const previousTasks = pendingTasks.filter(t => t.createdAt < startOfToday);
+  const todayTasks = pendingTasks.filter(t => t.createdAt >= startOfToday).sort(byPriority);
+  const previousTasks = pendingTasks.filter(t => t.createdAt < startOfToday).sort(byPriority);
   const orderedTasks = [...todayTasks, ...previousTasks];
 
   const embed = new EmbedBuilder()
@@ -277,11 +290,10 @@ export async function buildEnzoDashboard(
   }
 
   const formatTaskLine = (t: Task) => {
-    const extras: string[] = [];
+    const extras: string[] = [formatDraftPriority(t.priority)];
     if (t.estimatedMinutes) extras.push(`\`${t.estimatedMinutes}m\``);
     if (t.deadline) extras.push(`due <t:${Math.floor(t.deadline.getTime() / 1000)}:R>`);
-    const suffix = extras.length > 0 ? ` — ${extras.join(" • ")}` : "";
-    return `☐ **${t.title}**${suffix}`;
+    return `☐ **${t.title}** — ${extras.join(" • ")}`;
   };
 
   // Section 1: Your tasks (for today)
