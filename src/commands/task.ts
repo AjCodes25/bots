@@ -482,8 +482,8 @@ export const taskCommand: BotCommand = {
     }
 
     if (subcommand === "menu") {
-      const { embed, components } = await buildEnzoDashboard(interaction.user.id, interaction.user.username);
-      await interaction.reply({ embeds: [embed], components, ephemeral: true });
+      const { embed, components, files } = await buildEnzoDashboard(interaction.user.id, interaction.user.username);
+      await interaction.reply({ embeds: [embed], components, files, ephemeral: true });
       return;
     }
 
