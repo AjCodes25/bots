@@ -81,6 +81,8 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       return true;
     }
 
+    await interaction.deferReply({ ephemeral: true });
+
     const createdTasks = [];
     for (const item of parsedTasks) {
       const created = await createTask({
@@ -113,13 +115,12 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       )
       .setTimestamp();
 
-    await interaction.reply({
+    await interaction.editReply({
       content: createdTasks.length === 1
         ? `🎉 Task **#${createdTasks[0]!.id}** created! Here is your updated dashboard:`
         : `🎉 Added **${createdTasks.length} tasks** all at once! Here is your updated dashboard:`,
       embeds: [confirmationEmbed, dashEmbed],
-      components: dashComponents,
-      ephemeral: true
+      components: dashComponents
     });
     return true;
   }

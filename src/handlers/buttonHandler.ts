@@ -58,8 +58,9 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
   // 1. Navigation Jumps
   if (customId === "btn:jump:enzo") {
+    await interaction.deferUpdate();
     const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components });
+    await interaction.editReply({ embeds: [embed], components });
     return true;
   }
 
@@ -100,9 +101,11 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       return true;
     }
 
+    await interaction.deferUpdate();
+
     const result = await completeTask(taskId, userId);
     if (!result) {
-      await interaction.reply({
+      await interaction.followUp({
         content: `⚠️ Could not complete task #${taskId}. It may already be completed or deleted.`,
         ephemeral: true
       });
@@ -110,7 +113,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     }
 
     const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components });
+    await interaction.editReply({ embeds: [embed], components });
     await interaction.followUp({
       content: `✅ Checked off **#${taskId}: ${result.task.title}**! Streak: \`${result.streakInfo.currentStreak}d\` 🔥`,
       ephemeral: true

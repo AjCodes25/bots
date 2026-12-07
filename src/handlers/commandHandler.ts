@@ -73,6 +73,18 @@ export function registerCommandHandler(client: Client) {
       }
     } catch (err) {
       console.error("Error in modular UI interaction handler:", err);
+      if (interaction.isRepliable()) {
+        try {
+          if (interaction.deferred || interaction.replied) {
+            await interaction.followUp({ content: "⚠️ Something went wrong handling that action.", ephemeral: true });
+          } else {
+            await interaction.reply({ content: "⚠️ Something went wrong handling that action.", ephemeral: true });
+          }
+        } catch {
+          // Ignore follow-up errors if interaction already expired
+        }
+      }
+      return;
     }
     // 1. Handle Multi-Select Checkbox Dropdowns
     if (interaction.isStringSelectMenu()) {

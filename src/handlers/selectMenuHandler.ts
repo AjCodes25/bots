@@ -47,8 +47,9 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
     const selected = interaction.values[0];
 
     if (selected === "open_enzo") {
+      await interaction.deferUpdate();
       const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
-      await interaction.update({ embeds: [embed], components });
+      await interaction.editReply({ embeds: [embed], components });
       return true;
     }
 
@@ -91,6 +92,8 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
       return true;
     }
 
+    await interaction.deferUpdate();
+
     const completedIds: number[] = [];
     for (const val of interaction.values) {
       const taskId = parseInt(val, 10);
@@ -102,7 +105,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
 
     // Refresh and re-render the dashboard
     const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components });
+    await interaction.editReply({ embeds: [embed], components });
 
     if (completedIds.length > 0) {
       await interaction.followUp({

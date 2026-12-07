@@ -11,11 +11,11 @@ export const enzoHubCommand: BotCommand = {
     .setDescription("Open Enzo's Interactive Personal Productivity Dashboard"),
 
   async execute(interaction: ChatInputCommandInteraction) {
+    await interaction.deferReply({ ephemeral: true });
     const { embed, components } = await buildEnzoDashboard(interaction.user.id, interaction.user.username);
-    await interaction.reply({
+    await interaction.editReply({
       embeds: [embed],
-      components,
-      ephemeral: true
+      components
     });
   }
 };
