@@ -88,6 +88,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
       await interaction.reply({ content: "🔒 Only the task owner can modify this draft.", ephemeral: true });
       return true;
     }
+    await interaction.deferUpdate();
     const idx = parseInt(interaction.values[0] ?? "0", 10);
     const session = draftTaskSessions.get(userId) ?? createDefaultDraftSession();
     draftTaskSessions.set(userId, session);
@@ -95,7 +96,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
       session.selectedIndex = idx;
     }
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components, files });
+    await interaction.editReply({ embeds: [embed], components, files });
     return true;
   }
 
@@ -118,6 +119,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
       return true;
     }
 
+    await interaction.deferUpdate();
     if (val === "none") {
       task.estimatedMinutes = null;
       task.timerLabel = "No timer";
@@ -136,7 +138,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
     }
 
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components, files });
+    await interaction.editReply({ embeds: [embed], components, files });
     return true;
   }
 
@@ -159,6 +161,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
       return true;
     }
 
+    await interaction.deferUpdate();
     const now = new Date();
     const endOfDay = (daysAhead: number) =>
       new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead, 23, 59, 0);
@@ -181,7 +184,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
     }
 
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components, files });
+    await interaction.editReply({ embeds: [embed], components, files });
     return true;
   }
 
@@ -192,6 +195,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
       await interaction.reply({ content: "🔒 Only the task owner can modify this draft.", ephemeral: true });
       return true;
     }
+    await interaction.deferUpdate();
     const session = draftTaskSessions.get(userId) ?? createDefaultDraftSession();
     draftTaskSessions.set(userId, session);
     const idx = session.selectedIndex;
@@ -212,7 +216,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
     }
 
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components, files });
+    await interaction.editReply({ embeds: [embed], components, files });
     return true;
   }
 

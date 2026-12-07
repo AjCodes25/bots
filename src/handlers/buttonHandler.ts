@@ -136,13 +136,13 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
   // 2. Enzo: Open Add Tasks (All at Once) Builder Card directly with 3 default rows
   if (customId === "btn:enzo:task_add" || customId === "panel_task_add") {
+    await interaction.deferReply({ ephemeral: true });
     draftTaskSessions.set(userId, createDefaultDraftSession());
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
-    await interaction.reply({
+    await interaction.editReply({
       embeds: [embed],
       components,
-      files,
-      ephemeral: true
+      files
     });
     return true;
   }
@@ -157,6 +157,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   }
 
   if (customId === "btn:enzo:draft_add_row") {
+    await interaction.deferUpdate();
     const session = draftTaskSessions.get(userId) ?? createDefaultDraftSession();
     draftTaskSessions.set(userId, session);
     if (session.tasks.length < 25) {
@@ -164,11 +165,12 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       session.selectedIndex = session.tasks.length - 1;
     }
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components, files });
+    await interaction.editReply({ embeds: [embed], components, files });
     return true;
   }
 
   if (customId === "btn:enzo:draft_remove_row") {
+    await interaction.deferUpdate();
     const session = draftTaskSessions.get(userId) ?? createDefaultDraftSession();
     draftTaskSessions.set(userId, session);
     if (session.tasks.length > 1) {
@@ -176,13 +178,14 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       session.selectedIndex = Math.min(session.selectedIndex, session.tasks.length - 1);
     }
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components, files });
+    await interaction.editReply({ embeds: [embed], components, files });
     return true;
   }
 
   if (customId === "btn:enzo:draft_cancel") {
+    await interaction.deferUpdate();
     draftTaskSessions.delete(userId);
-    await interaction.update({
+    await interaction.editReply({
       content: "✖️ Cancelled adding tasks.",
       embeds: [],
       components: [],
