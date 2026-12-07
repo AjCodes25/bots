@@ -439,10 +439,6 @@ export async function buildEnzoDashboard(
     new ButtonBuilder()
       .setCustomId(`btn:enzo:night_checkin:${userId}`)
       .setLabel("🌙 Check-In")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:home:${userId}`)
-      .setLabel("🏠 Home")
       .setStyle(ButtonStyle.Secondary)
   );
 
