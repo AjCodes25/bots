@@ -22,7 +22,7 @@ import {
   createMusicVolumeModal,
   createModActionModal
 } from "../ui/modals/allModals.js";
-import { buildEnzoDashboard, buildEnzoWelcomeCard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import {
@@ -99,13 +99,6 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   if (customId === "btn:jump:enzo" || customId === "btn:enzo:quick_check") {
     await interaction.deferUpdate();
     const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ embeds: [embed], components, files });
-    return true;
-  }
-
-  if (customId === "btn:enzo:home") {
-    await interaction.deferUpdate();
-    const { embed, components, files } = buildEnzoWelcomeCard(userId, interaction.user.username);
     await interaction.editReply({ embeds: [embed], components, files });
     return true;
   }

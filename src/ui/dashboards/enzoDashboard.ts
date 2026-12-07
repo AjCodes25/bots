@@ -191,71 +191,6 @@ export function buildAddTasksDraftCard(
   return { embed, components, files };
 }
 
-export function buildEnzoWelcomeCard(
-  userId: string,
-  username: string
-): {
-  embed: EmbedBuilder;
-  components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
-  files: AttachmentBuilder[];
-} {
-  const mascotPath = path.join(process.cwd(), "assets", "images", "enzo_mascot.png");
-  const files: AttachmentBuilder[] = [];
-  const hasMascot = fs.existsSync(mascotPath);
-
-  if (hasMascot) {
-    files.push(new AttachmentBuilder(mascotPath, { name: "enzo_mascot.png" }));
-  }
-
-  const embed = new EmbedBuilder()
-    .setColor(COZY_PURPLE)
-    .setAuthor({ name: `Enzo • ${username}` })
-    .setTitle("⚡ Welcome to Enzo!")
-    .setDescription("Your simple productivity companion ✨\n\nHere are some commands:")
-    .addFields(
-      { name: "☑️  Add Tasks", value: "Add tasks all at once", inline: true },
-      { name: "📅  Today's Tasks", value: "View today's tasks", inline: true },
-      { name: "\u200b", value: "\u200b", inline: true },
-      { name: "✔️  Check Off", value: "Mark a task complete", inline: true },
-      { name: "⏱️  Focus", value: "Start a Pomodoro session", inline: true }
-    )
-    .setFooter({ text: "Enzo • Stay productive! 💜" });
-
-  if (hasMascot) {
-    embed.setThumbnail("attachment://enzo_mascot.png");
-  }
-
-  const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:task_add:${userId}`)
-      .setLabel("Add Tasks")
-      .setEmoji("☑️")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:jump:enzo:${userId}`)
-      .setLabel("Today's Tasks")
-      .setEmoji("📅")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:quick_check:${userId}`)
-      .setLabel("Check Off")
-      .setEmoji("✔️")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:view_clock:${userId}`)
-      .setLabel("Focus")
-      .setEmoji("⏱️")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:pomo_25_5:${userId}`)
-      .setLabel("Let's Focus!")
-      .setEmoji("✨")
-      .setStyle(ButtonStyle.Primary)
-  );
-
-  return { embed, components: [row], files };
-}
-
 function computeTaskElapsedSeconds(session: { status: string; accumulatedSeconds: number; lastResumedAt: Date }): number {
   if (session.status !== "RUNNING") return session.accumulatedSeconds;
   const sinceResume = Math.max(0, Math.floor((Date.now() - session.lastResumedAt.getTime()) / 1000));
@@ -406,7 +341,7 @@ export async function buildEnzoDashboard(
     }
   }
 
-  // Component 3: Primary Task & Timer Action Buttons
+  // Component 3: Single Clean Control Row
   const row2 = new ActionRowBuilder<MessageActionRowComponentBuilder>();
 
   row2.addComponents(
@@ -421,32 +356,40 @@ export async function buildEnzoDashboard(
       new ButtonBuilder()
         .setCustomId(`btn:enzo:timer_pause:${userId}`)
         .setLabel(activeTimer.status === "PAUSED" ? "▶️ Resume" : "⏸️ Pause")
-        .setStyle(ButtonStyle.Primary),
+        .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId(`btn:enzo:timer_stop:${userId}`)
         .setLabel("⏹️ Stop")
         .setStyle(ButtonStyle.Danger),
       new ButtonBuilder()
         .setCustomId(`btn:enzo:view_clock:${userId}`)
-        .setLabel("⏱️ Timer View")
+        .setLabel("⏱️ Timer")
         .setStyle(ButtonStyle.Secondary)
     );
   } else if (studySession) {
     row2.addComponents(
       new ButtonBuilder()
         .setCustomId(`btn:enzo:view_clock:${userId}`)
-        .setLabel("⏱️ Timer View")
+        .setLabel("⏱️ Timer")
         .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId(`btn:enzo:halt_session:${userId}`)
-        .setLabel("⏹️ Stop Timer")
+        .setLabel("⏹️ Stop")
         .setStyle(ButtonStyle.Danger)
     );
-  } else if (pendingTasks.length > 0) {
+  } else {
+    if (pendingTasks.length > 0) {
+      row2.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:timer_start_picker:${userId}`)
+          .setLabel("⏱️ Timer")
+          .setStyle(ButtonStyle.Secondary)
+      );
+    }
     row2.addComponents(
       new ButtonBuilder()
-        .setCustomId(`btn:enzo:timer_start_picker:${userId}`)
-        .setLabel("⏱️ Start Timer")
+        .setCustomId(`btn:enzo:pomo_25_5:${userId}`)
+        .setLabel("🍅 25m")
         .setStyle(ButtonStyle.Secondary)
     );
   }
@@ -455,34 +398,12 @@ export async function buildEnzoDashboard(
     row2.addComponents(
       new ButtonBuilder()
         .setCustomId(`btn:enzo:task_manage:${userId}`)
-        .setLabel("✏️ Edit / Delete")
+        .setLabel("✏️ Edit")
         .setStyle(ButtonStyle.Secondary)
     );
   }
 
   components.push(row2);
-
-  // Component 4: Pomodoro & Check-In Action Row
-  const row3 = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:pomo_25_5:${userId}`)
-      .setLabel("🍅 25m")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:pomo_50_10:${userId}`)
-      .setLabel("⚡ 50m")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:pomo_custom:${userId}`)
-      .setLabel("⚙️ Custom")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:night_checkin:${userId}`)
-      .setLabel("🌙 Check-In")
-      .setStyle(ButtonStyle.Secondary)
-  );
-
-  components.push(row3);
 
   return { embed, components, files };
 }
