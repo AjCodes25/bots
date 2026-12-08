@@ -44,7 +44,7 @@ export const enzoHubCommand: BotCommand = {
           value: [
             `${cmd("add task")} • Open the Add Tasks popup directly`,
             `${cmd("task menu")} • Interactive Task Hub (Buttons + Popup Modal Forms)`,
-            `${cmd("study")} • 1-Click Pomodoro & Study Station (25m/50m/Break timers)`,
+            `${cmd("timer 25m")} / ${cmd("timer 50m")} • Instant Pomodoro & Deep Study sprints`,
             `${cmd("checkin menu")} • Daily Accountability Hub (Morning, Night & Goals)`,
             `${cmd("community menu")} • Bizzies Community Hub (Leaderboard & Challenges)`
           ].join("\n"),
@@ -66,13 +66,16 @@ export const enzoHubCommand: BotCommand = {
           inline: false
         },
         {
-          name: "⏱️ Study & Focus Station",
+          name: "⏱️ Study & Focus Timer",
           value: [
-            `${cmd("study")} • Instant Pomodoro & deep study station with cycle alert buttons`,
-            `${cmd("timer start")} • Start custom focus countdown with label`,
-            `${cmd("timer pomodoro")} • Instant 1-click 25-minute Pomodoro sprint`,
+            `${cmd("timer pomodoro")} • Pick 25m, 50m, 15m, or Break presets`,
+            `${cmd("timer 25m")} • Instant 25-minute Pomodoro sprint (5m break)`,
+            `${cmd("timer 50m")} • Instant 50-minute Deep Study block (10m break)`,
+            `${cmd("timer custom")} • Custom timer with work & break sections`,
+            `${cmd("timer start")} • Start custom focus countdown with unit & label`,
             `${cmd("timer status")} • View remaining time on active timer`,
-            `${cmd("timer cancel")} • Stop and cancel running focus timer`
+            `${cmd("timer cancel")} • Stop and cancel running focus timer`,
+            `${cmd("timer checkin")} • Quick morning or night check-in`
           ].join("\n"),
           inline: false
         },
@@ -97,9 +100,8 @@ export const enzoHubCommand: BotCommand = {
           inline: false
         },
         {
-          name: "🌅 Daily Accountability Check-Ins",
+          name: "🌙 Daily Accountability Check-Ins",
           value: [
-            `${cmd("checkin morning")} • Commit to your top 3 priorities for today`,
             `${cmd("checkin night")} • Reflect on accomplishments and unfinished tasks`,
             `${cmd("goals daily")} • Set or view today's primary focus goal`,
             `${cmd("goals weekly")} • Set or view your main weekly objective`

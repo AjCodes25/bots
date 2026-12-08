@@ -11,7 +11,6 @@ import { productivityCommand, dashboardCommand } from "./productivity.js";
 import { checkinCommand, goalsCommand } from "./checkin.js";
 import { communityCommand, leaderboardCommand } from "./community.js";
 import { timerCommand } from "./timer.js";
-import { studyCommand } from "./study.js";
 import { quietRoomCommand } from "../bots/enzo/commands/quietroom.js";
 import { instructionsCommand } from "../bots/ivy/commands/instructions.js";
 import { moderationCommand } from "../bots/ivy/commands/moderation.js";
@@ -31,7 +30,6 @@ export const enzoCommands: BotCommand[] = [
   addCommand,
   taskCommand,
   timerCommand,
-  studyCommand,
   deadlineCommand,
   reminderSettingsCommand,
   productivityCommand,
