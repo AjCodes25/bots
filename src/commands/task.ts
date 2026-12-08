@@ -14,11 +14,11 @@ import { createTaskAddModal } from "../ui/modals/allModals.js";
 export const taskCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("task")
-    .setDescription("Manage your tasks")
+    .setDescription("Manage tasks")
     .addSubcommand(sub =>
       sub
         .setName("add")
-        .setDescription("Open the Add Tasks popup directly")
+        .setDescription("Open the Add Tasks popup")
     )
     .addSubcommand(sub =>
       sub
@@ -37,8 +37,8 @@ export const taskCommand: BotCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    const subcommand = interaction.options.getSubcommand();
     const userId = interaction.user.id;
+    const subcommand = interaction.options.getSubcommand();
 
     if (subcommand === "cancel") {
       const hadDraft = draftTaskSessions.delete(userId);
