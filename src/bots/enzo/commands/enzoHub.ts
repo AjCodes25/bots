@@ -62,14 +62,10 @@ export const enzoHubCommand: BotCommand = {
         {
           name: "⏱️ Study & Focus Timer",
           value: [
-            `${cmd("timer pomodoro 25m")} • 25-minute Pomodoro sprint (5m break)`,
-            `${cmd("timer pomodoro 50m")} • 50-minute Deep Study block (10m break)`,
-            `${cmd("timer pomodoro 15m")} • 15-minute Quick Sprint (3m break)`,
-            `${cmd("timer pomodoro break")} • Take a 5m or 15m break`,
-            `${cmd("timer pomodoro checkin")} • Quick morning or night check-in`,
-            `${cmd("timer custom")} • Custom timer with work & break sections`,
-            `${cmd("timer status")} • View remaining time on active timer`,
-            `${cmd("timer cancel")} • Stop and cancel running focus timer`
+            `${cmd("timer pomodoro")} • Open interactive Pomodoro preset menu`,
+            `${cmd("timer custom")} • Custom timer with \`work\`, \`break\` & \`label\``,
+            `${cmd("timer status")} • View active timer, remaining time & progress`,
+            `${cmd("timer cancel")} • Stop and cancel your running timer`
           ].join("\n"),
           inline: false
         },

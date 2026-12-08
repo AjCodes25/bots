@@ -539,6 +539,76 @@ export function buildPomodoroStartedCard(
   return { embed, components: [row], files };
 }
 
+export const pendingPomodoroLabels = new Map<string, string>();
+
+export function buildPomodoroPresetMenu(
+  userId: string,
+  username: string,
+  label?: string | null
+): {
+  embed: EmbedBuilder;
+  components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
+  files: AttachmentBuilder[];
+} {
+  const timerCatPath = path.join(process.cwd(), "assets", "images", "enzo_timer_cat.png");
+  const files: AttachmentBuilder[] = [];
+  const hasTimerCat = fs.existsSync(timerCatPath);
+  if (hasTimerCat) {
+    files.push(new AttachmentBuilder(timerCatPath, { name: "enzo_timer_cat.png" }));
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(COZY_PURPLE)
+    .setAuthor({ name: username })
+    .setTitle("⏱️ Choose Your Pomodoro Preset")
+    .setDescription(
+      (label ? `🎯 **Session Label:** **${label}**\n\n` : "") +
+      `Select a focus style below to start your timer:`
+    )
+    .addFields(
+      {
+        name: "🍅 Pomodoro — 25m / 5m",
+        value: "A balanced focus session for everyday study.",
+        inline: false
+      },
+      {
+        name: "📚 Deep Study — 50m / 10m",
+        value: "A longer session for deep work and uninterrupted studying.",
+        inline: false
+      },
+      {
+        name: "⚡ Quick Sprint — 15m / 3m",
+        value: "A short session for quick tasks and focused work.",
+        inline: false
+      }
+    )
+    .setFooter({ text: "Click a preset below to start immediately!" });
+
+  if (hasTimerCat) {
+    embed.setThumbnail("attachment://enzo_timer_cat.png");
+  }
+
+  const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:preset_pomo:${userId}`)
+      .setLabel("Pomodoro (25m)")
+      .setEmoji("🍅")
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:preset_deep:${userId}`)
+      .setLabel("Deep Study (50m)")
+      .setEmoji("📚")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:preset_sprint:${userId}`)
+      .setLabel("Quick Sprint (15m)")
+      .setEmoji("⚡")
+      .setStyle(ButtonStyle.Secondary)
+  );
+
+  return { embed, components: [row], files };
+}
+
 export async function buildLiveClockCard(
   userId: string,
   username: string

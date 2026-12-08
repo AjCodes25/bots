@@ -5,16 +5,19 @@ import {
   type Client
 } from "discord.js";
 import type { BotCommand } from "../types/command.js";
+import { renderProgressBar } from "../utils/theme.js";
 import {
   buildTimerCompletionPayload,
   startStudySession,
   cancelStudySession,
   activeStudySessions
 } from "../modules/study/studyService.js";
-import { buildPomodoroStartedCard } from "../ui/dashboards/enzoDashboard.js";
+import {
+  buildPomodoroStartedCard,
+  buildPomodoroPresetMenu,
+  pendingPomodoroLabels
+} from "../ui/dashboards/enzoDashboard.js";
 import { getActiveOrPausedUserTimer, stopTaskTimer } from "../bots/enzo/modules/taskTimerService.js";
-import { saveMorningCheckin, saveNightCheckin } from "../modules/checkins/checkinService.js";
-import { recordDailyTaskActivity } from "../modules/users/userService.js";
 
 interface ActiveTimer {
   userId: string;
@@ -93,83 +96,26 @@ export function startUserTimer(params: {
 export const timerCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("timer")
-    .setDescription("Focus timers, nested Pomodoro presets, custom work/break & cancel")
-    .addSubcommandGroup(group =>
-      group
+    .setDescription("Focus timers, interactive Pomodoro presets, custom work/break & status")
+    .addSubcommand(sub =>
+      sub
         .setName("pomodoro")
-        .setDescription("Pomodoro presets, breaks & quick check-in")
-        .addSubcommand(sub =>
-          sub
-            .setName("25m")
-            .setDescription("25m Focus + 5m Break")
-            .addStringOption(opt =>
-              opt.setName("label").setDescription("Focus label (optional)").setRequired(false)
-            )
-        )
-        .addSubcommand(sub =>
-          sub
-            .setName("50m")
-            .setDescription("50m Deep Study + 10m Break")
-            .addStringOption(opt =>
-              opt.setName("label").setDescription("Focus label (optional)").setRequired(false)
-            )
-        )
-        .addSubcommand(sub =>
-          sub
-            .setName("15m")
-            .setDescription("15m Quick Sprint + 3m Break")
-            .addStringOption(opt =>
-              opt.setName("label").setDescription("Focus label (optional)").setRequired(false)
-            )
-        )
-        .addSubcommand(sub =>
-          sub
-            .setName("break")
-            .setDescription("Take a 5m or 15m break")
-            .addStringOption(opt =>
-              opt
-                .setName("duration")
-                .setDescription("Break length")
-                .addChoices(
-                  { name: "☕ 5m Short Break", value: "5" },
-                  { name: "🌿 15m Long Break", value: "15" }
-                )
-                .setRequired(true)
-            )
-        )
-        .addSubcommand(sub =>
-          sub
-            .setName("checkin")
-            .setDescription("Quick daily check-in")
-            .addStringOption(opt =>
-              opt
-                .setName("type")
-                .setDescription("Morning priorities or Night reflection")
-                .addChoices(
-                  { name: "🌅 Morning Check-In", value: "morning" },
-                  { name: "🌙 Night Check-In", value: "night" }
-                )
-                .setRequired(true)
-            )
-            .addStringOption(opt =>
-              opt
-                .setName("summary")
-                .setDescription("Top priorities (morning) or what you accomplished (night)")
-                .setRequired(true)
-            )
-            .addStringOption(opt =>
-              opt.setName("notes").setDescription("Optional notes").setRequired(false)
-            )
+        .setDescription("Open the interactive Pomodoro preset selection menu")
+        .addStringOption(opt =>
+          opt
+            .setName("label")
+            .setDescription("Optional focus label (e.g. Study DSA)")
+            .setRequired(false)
         )
     )
     .addSubcommand(sub =>
       sub
         .setName("custom")
-        .setDescription("Custom timer with work & break sections")
+        .setDescription("Start a custom timer with configurable work & break durations")
         .addIntegerOption(opt =>
           opt
             .setName("work")
-            .setDescription("Work section duration in minutes (e.g. 45)")
+            .setDescription("Work duration in minutes (e.g. 45)")
             .setMinValue(1)
             .setMaxValue(240)
             .setRequired(true)
@@ -177,104 +123,46 @@ export const timerCommand: BotCommand = {
         .addIntegerOption(opt =>
           opt
             .setName("break")
-            .setDescription("Break section duration in minutes (e.g. 10)")
+            .setDescription("Break duration in minutes (default: 5)")
             .setMinValue(0)
             .setMaxValue(60)
             .setRequired(false)
         )
         .addStringOption(opt =>
-          opt.setName("label").setDescription("Focus label (e.g. Study DSA)").setRequired(false)
+          opt
+            .setName("label")
+            .setDescription("Optional session label (e.g. Study DSA)")
+            .setRequired(false)
         )
     )
     .addSubcommand(sub =>
       sub
         .setName("cancel")
-        .setDescription("Stop and cancel your running focus timer")
+        .setDescription("Immediately stop and cancel your active timer")
     )
     .addSubcommand(sub =>
       sub
         .setName("status")
-        .setDescription("View remaining time on your active timer")
+        .setDescription("View your currently active timer, remaining time & progress")
     ),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    const group = interaction.options.getSubcommandGroup(false);
     const subcommand = interaction.options.getSubcommand();
     const userId = interaction.user.id;
     const channelId = interaction.channelId;
 
-    if (group === "pomodoro") {
-      if (subcommand === "checkin") {
-        const type = interaction.options.getString("type", true);
-        const summary = interaction.options.getString("summary", true);
-        const notes = interaction.options.getString("notes") ?? "";
-
-        if (type === "morning") {
-          await saveMorningCheckin({ userId, topPriorities: summary, notes });
-          const streak = await recordDailyTaskActivity(userId);
-          const embed = new EmbedBuilder()
-            .setColor(0x8B5CF6)
-            .setTitle("🌅 Morning Check-In Logged")
-            .setDescription(`**Priorities:** ${summary}${notes ? `\n**Notes:** ${notes}` : ""}`)
-            .setFooter({ text: `🔥 Streak: ${streak.currentStreak}d` });
-          await interaction.reply({ embeds: [embed], ephemeral: true });
-          return;
-        }
-
-        await saveNightCheckin({ userId, completedSummary: summary, incompleteReasons: "", notes });
-        const streak = await recordDailyTaskActivity(userId);
-        const embed = new EmbedBuilder()
-          .setColor(0x8B5CF6)
-          .setTitle("🌙 Night Check-In Logged")
-          .setDescription(`**Accomplished:** ${summary}${notes ? `\n**Tomorrow:** ${notes}` : ""}`)
-          .setFooter({ text: `🔥 Streak: ${streak.currentStreak}d` });
-        await interaction.reply({ embeds: [embed], ephemeral: true });
-        return;
+    if (subcommand === "pomodoro") {
+      const label = interaction.options.getString("label")?.trim();
+      if (label) {
+        pendingPomodoroLabels.set(userId, label);
+      } else {
+        pendingPomodoroLabels.delete(userId);
       }
 
-      let workMins = 25;
-      let breakMins = 5;
-      let sessionType: "POMODORO" | "DEEP_STUDY" | "SHORT_BREAK" | "LONG_BREAK" = "POMODORO";
-      let defaultLabel = "25m Pomodoro";
-
-      if (subcommand === "50m") {
-        workMins = 50;
-        breakMins = 10;
-        sessionType = "DEEP_STUDY";
-        defaultLabel = "50m Deep Study";
-      } else if (subcommand === "15m") {
-        workMins = 15;
-        breakMins = 3;
-        sessionType = "POMODORO";
-        defaultLabel = "15m Quick Sprint";
-      } else if (subcommand === "break") {
-        const dur = interaction.options.getString("duration", true);
-        workMins = dur === "15" ? 15 : 5;
-        breakMins = 0;
-        sessionType = dur === "15" ? "LONG_BREAK" : "SHORT_BREAK";
-        defaultLabel = dur === "15" ? "15m Long Break" : "5m Short Break";
-      }
-
-      const customLabel = subcommand === "break" ? null : interaction.options.getString("label")?.trim();
-      const label = customLabel || defaultLabel;
-
-      cancelUserTimer(userId);
-      const { endsAt } = startStudySession({
-        client: interaction.client,
-        userId,
-        channelId,
-        sessionType,
-        label,
-        durationMinutes: workMins
-      });
-
-      const { embed, components, files } = buildPomodoroStartedCard(
+      const { embed, components, files } = buildPomodoroPresetMenu(
         userId,
         interaction.user.username,
-        label,
-        workMins,
-        endsAt,
-        breakMins || undefined
+        label
       );
 
       await interaction.reply({ embeds: [embed], components, files, ephemeral: true });
@@ -283,7 +171,7 @@ export const timerCommand: BotCommand = {
 
     if (subcommand === "custom") {
       const workMins = interaction.options.getInteger("work", true);
-      const breakMins = interaction.options.getInteger("break") ?? 0;
+      const breakMins = interaction.options.getInteger("break") ?? 5;
       const label = interaction.options.getString("label")?.trim() || `${workMins}m Custom Focus`;
 
       cancelUserTimer(userId);
@@ -302,40 +190,10 @@ export const timerCommand: BotCommand = {
         label,
         workMins,
         endsAt,
-        breakMins || undefined
+        breakMins > 0 ? breakMins : undefined
       );
 
       await interaction.reply({ embeds: [embed], components, files, ephemeral: true });
-      return;
-    }
-
-    if (subcommand === "status") {
-      const active = activeTimers.get(userId);
-      const study = activeStudySessions.get(userId);
-      const taskTimer = await getActiveOrPausedUserTimer(userId);
-
-      if (!active && !study && !taskTimer) {
-        await interaction.reply({
-          content: "⚪ You don't have an active timer. Start one with `/timer pomodoro 25m` or `/timer custom`!",
-          ephemeral: true
-        });
-        return;
-      }
-
-      const label = active?.label ?? study?.label ?? taskTimer?.label ?? "Focus";
-      const endsAt = active?.endsAt ?? study?.endsAt;
-
-      const embed = new EmbedBuilder()
-        .setColor(0x8B5CF6)
-        .setTitle("⏱️ Active Timer Status")
-        .setDescription(
-          `🎯 **Focus:** **${label}**\n` +
-          (endsAt
-            ? `⏳ **Remaining:** <t:${Math.floor(endsAt.getTime() / 1000)}:R>\n🕒 **Ends At:** <t:${Math.floor(endsAt.getTime() / 1000)}:T>`
-            : `🟢 **Status:** ${taskTimer?.status}`)
-        );
-
-      await interaction.reply({ embeds: [embed], ephemeral: true });
       return;
     }
 
@@ -352,9 +210,80 @@ export const timerCommand: BotCommand = {
       }
 
       await interaction.reply({
-        content: "⏹️ Your active focus timer has been stopped and cancelled.",
+        content: "⏹️ Your active timer has been stopped and cancelled.",
         ephemeral: true
       });
+      return;
+    }
+
+    if (subcommand === "status") {
+      const active = activeTimers.get(userId);
+      const study = activeStudySessions.get(userId);
+      const taskTimer = await getActiveOrPausedUserTimer(userId);
+
+      if (!active && !study && !taskTimer) {
+        await interaction.reply({
+          content: "⚪ No timer is currently running. Start one with `/timer pomodoro` or `/timer custom`.",
+          ephemeral: true
+        });
+        return;
+      }
+
+      let label = "Focus Session";
+      let timerType = "Timer";
+      let statusText = "🟢 Running";
+      let elapsedSeconds = 0;
+      let totalSeconds = 25 * 60;
+      let endsUnix: number | null = null;
+
+      if (study) {
+        label = study.label;
+        timerType = study.sessionType === "DEEP_STUDY"
+          ? "Deep Study"
+          : study.sessionType === "CUSTOM"
+            ? "Custom Timer"
+            : "Pomodoro";
+        totalSeconds = study.durationMinutes * 60;
+        elapsedSeconds = Math.max(0, Math.floor((Date.now() - study.startedAt.getTime()) / 1000));
+        endsUnix = Math.floor(study.endsAt.getTime() / 1000);
+      } else if (active) {
+        label = active.label;
+        timerType = "Countdown";
+        totalSeconds = Math.max(1, Math.floor((active.endsAt.getTime() - active.startedAt.getTime()) / 1000));
+        elapsedSeconds = Math.max(0, Math.floor((Date.now() - active.startedAt.getTime()) / 1000));
+        endsUnix = Math.floor(active.endsAt.getTime() / 1000);
+      } else if (taskTimer) {
+        label = taskTimer.task ? taskTimer.task.title : taskTimer.label;
+        timerType = "Task Timer";
+        statusText = taskTimer.status === "RUNNING" ? "🟢 Running" : "🟡 Paused";
+        const estMins = taskTimer.task?.estimatedMinutes && taskTimer.task.estimatedMinutes > 0
+          ? taskTimer.task.estimatedMinutes
+          : 25;
+        totalSeconds = estMins * 60;
+        elapsedSeconds = taskTimer.status === "RUNNING"
+          ? taskTimer.accumulatedSeconds + Math.max(0, Math.floor((Date.now() - taskTimer.lastResumedAt.getTime()) / 1000))
+          : taskTimer.accumulatedSeconds;
+        const remaining = Math.max(0, totalSeconds - elapsedSeconds);
+        if (taskTimer.status === "RUNNING") {
+          endsUnix = Math.floor(Date.now() / 1000) + remaining;
+        }
+      }
+
+      const progressBar = renderProgressBar(elapsedSeconds, totalSeconds);
+
+      const embed = new EmbedBuilder()
+        .setColor(0x8B5CF6)
+        .setTitle("⏱️ Active Timer Status")
+        .setDescription(
+          `🎯 **Label:** **${label}**\n` +
+          `🏷️ **Type:** \`${timerType}\` • **Status:** ${statusText}\n` +
+          (endsUnix
+            ? `⏳ **Remaining:** <t:${endsUnix}:R> (ends at <t:${endsUnix}:t>)\n\n`
+            : "\n") +
+          `${progressBar}`
+        );
+
+      await interaction.reply({ embeds: [embed], ephemeral: true });
       return;
     }
   }
