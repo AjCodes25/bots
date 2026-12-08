@@ -1,4 +1,6 @@
-import { EmbedBuilder, type User } from "discord.js";
+import fs from "fs";
+import path from "path";
+import { EmbedBuilder, AttachmentBuilder, type User } from "discord.js";
 import { prisma } from "../../database/prisma.js";
 import { getUserProfile } from "../users/userService.js";
 import { THEME, renderPercentBar, renderProgressBar } from "../../utils/theme.js";
@@ -79,8 +81,11 @@ export function buildDashboardEmbed(user: User, stats: ProductivityStats): Embed
   const completionBar = renderPercentBar(stats.completionRate);
   const onTimeBar = renderPercentBar(stats.onTimeRate);
 
-  return new EmbedBuilder()
-    .setColor(THEME.PRIMARY)
+  const catPath = path.join(process.cwd(), "assets", "images", "enzo_timer_cat.png");
+  const hasCat = fs.existsSync(catPath);
+
+  const embed = new EmbedBuilder()
+    .setColor(0x8B5CF6)
     .setAuthor({
       name: `${user.username}'s Executive Command Center`,
       iconURL: user.displayAvatarURL()
@@ -113,6 +118,19 @@ export function buildDashboardEmbed(user: User, stats: ProductivityStats): Embed
     )
     .setFooter({ text: "Bizzies • Consistency over intensity. Small daily wins compound." })
     .setTimestamp();
+
+  if (hasCat) {
+    embed.setThumbnail("attachment://enzo_timer_cat.png");
+  }
+
+  return embed;
+}
+
+export function getDashboardFiles(): AttachmentBuilder[] {
+  const catPath = path.join(process.cwd(), "assets", "images", "enzo_timer_cat.png");
+  return fs.existsSync(catPath)
+    ? [new AttachmentBuilder(catPath, { name: "enzo_timer_cat.png" })]
+    : [];
 }
 
 export function buildWeeklyReportEmbed(user: User, stats: ProductivityStats): EmbedBuilder {
