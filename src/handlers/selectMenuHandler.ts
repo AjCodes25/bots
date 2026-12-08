@@ -232,6 +232,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
 
   // 3. Enzo: Select Task to Start Timer
   if (customId === "menu:enzo:timer_select_task" && interaction.isStringSelectMenu()) {
+    await interaction.deferUpdate();
     const taskId = parseInt(interaction.values[0]!, 10);
     const res = await startTaskTimer({
       userId,
@@ -242,15 +243,15 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
     });
 
     if (!res.success) {
-      await interaction.reply({
+      await interaction.followUp({
         content: `⚠️ ${res.error}`,
         ephemeral: true
       });
       return true;
     }
 
-    const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components });
+    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.editReply({ embeds: [embed], components, files });
 
     await interaction.followUp({
       content: `⏱️ Timer started for task **#${taskId}: ${res.task?.title}**! Estimated target: \`${res.task?.estimatedMinutes ?? 0}m\`.`,
