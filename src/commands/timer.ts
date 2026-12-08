@@ -1,6 +1,8 @@
 import {
   SlashCommandBuilder,
-  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   type ChatInputCommandInteraction,
   type Client
 } from "discord.js";
@@ -96,195 +98,33 @@ export function startUserTimer(params: {
 export const timerCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("timer")
-    .setDescription("Focus timers, interactive Pomodoro presets, custom work/break & status")
-    .addSubcommand(sub =>
-      sub
-        .setName("pomodoro")
-        .setDescription("Open the interactive Pomodoro preset selection menu")
-        .addStringOption(opt =>
-          opt
-            .setName("label")
-            .setDescription("Optional focus label (e.g. Study DSA)")
-            .setRequired(false)
-        )
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("custom")
-        .setDescription("Start a custom timer with configurable work & break durations")
-        .addIntegerOption(opt =>
-          opt
-            .setName("work")
-            .setDescription("Work duration in minutes (e.g. 45)")
-            .setMinValue(1)
-            .setMaxValue(240)
-            .setRequired(true)
-        )
-        .addIntegerOption(opt =>
-          opt
-            .setName("break")
-            .setDescription("Break duration in minutes (default: 5)")
-            .setMinValue(0)
-            .setMaxValue(60)
-            .setRequired(false)
-        )
-        .addStringOption(opt =>
-          opt
-            .setName("label")
-            .setDescription("Optional session label (e.g. Study DSA)")
-            .setRequired(false)
-        )
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("cancel")
-        .setDescription("Immediately stop and cancel your active timer")
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("status")
-        .setDescription("View your currently active timer, remaining time & progress")
-    ),
+    .setDescription("Open the Focus Timer menu (Pomodoro, Custom, Status, Cancel)"),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    const subcommand = interaction.options.getSubcommand();
     const userId = interaction.user.id;
-    const channelId = interaction.channelId;
+    const { embed, components, files } = buildPomodoroPresetMenu(
+      userId,
+      interaction.user.username
+    );
 
-    if (subcommand === "pomodoro") {
-      const label = interaction.options.getString("label")?.trim();
-      if (label) {
-        pendingPomodoroLabels.set(userId, label);
-      } else {
-        pendingPomodoroLabels.delete(userId);
-      }
+    const extraRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:view_clock:${userId}`)
+        .setLabel("Status")
+        .setEmoji("📊")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:halt_session:${userId}`)
+        .setLabel("Cancel Timer")
+        .setEmoji("⏹️")
+        .setStyle(ButtonStyle.Danger)
+    );
 
-      const { embed, components, files } = buildPomodoroPresetMenu(
-        userId,
-        interaction.user.username,
-        label
-      );
-
-      await interaction.reply({ embeds: [embed], components, files, ephemeral: true });
-      return;
-    }
-
-    if (subcommand === "custom") {
-      const workMins = interaction.options.getInteger("work", true);
-      const breakMins = interaction.options.getInteger("break") ?? 5;
-      const label = interaction.options.getString("label")?.trim() || `${workMins}m Custom Focus`;
-
-      cancelUserTimer(userId);
-      const { endsAt } = startStudySession({
-        client: interaction.client,
-        userId,
-        channelId,
-        sessionType: "CUSTOM",
-        label,
-        durationMinutes: workMins
-      });
-
-      const { embed, components, files } = buildPomodoroStartedCard(
-        userId,
-        interaction.user.username,
-        label,
-        workMins,
-        endsAt,
-        breakMins > 0 ? breakMins : undefined
-      );
-
-      await interaction.reply({ embeds: [embed], components, files, ephemeral: true });
-      return;
-    }
-
-    if (subcommand === "cancel") {
-      const cancelledLocal = cancelUserTimer(userId);
-      const stoppedTask = await stopTaskTimer(userId, interaction.client);
-
-      if (!cancelledLocal && !stoppedTask) {
-        await interaction.reply({
-          content: "⚪ You don't have an active timer running to cancel.",
-          ephemeral: true
-        });
-        return;
-      }
-
-      await interaction.reply({
-        content: "⏹️ Your active timer has been stopped and cancelled.",
-        ephemeral: true
-      });
-      return;
-    }
-
-    if (subcommand === "status") {
-      const active = activeTimers.get(userId);
-      const study = activeStudySessions.get(userId);
-      const taskTimer = await getActiveOrPausedUserTimer(userId);
-
-      if (!active && !study && !taskTimer) {
-        await interaction.reply({
-          content: "⚪ No timer is currently running. Start one with `/timer pomodoro` or `/timer custom`.",
-          ephemeral: true
-        });
-        return;
-      }
-
-      let label = "Focus Session";
-      let timerType = "Timer";
-      let statusText = "🟢 Running";
-      let elapsedSeconds = 0;
-      let totalSeconds = 25 * 60;
-      let endsUnix: number | null = null;
-
-      if (study) {
-        label = study.label;
-        timerType = study.sessionType === "DEEP_STUDY"
-          ? "Deep Study"
-          : study.sessionType === "CUSTOM"
-            ? "Custom Timer"
-            : "Pomodoro";
-        totalSeconds = study.durationMinutes * 60;
-        elapsedSeconds = Math.max(0, Math.floor((Date.now() - study.startedAt.getTime()) / 1000));
-        endsUnix = Math.floor(study.endsAt.getTime() / 1000);
-      } else if (active) {
-        label = active.label;
-        timerType = "Countdown";
-        totalSeconds = Math.max(1, Math.floor((active.endsAt.getTime() - active.startedAt.getTime()) / 1000));
-        elapsedSeconds = Math.max(0, Math.floor((Date.now() - active.startedAt.getTime()) / 1000));
-        endsUnix = Math.floor(active.endsAt.getTime() / 1000);
-      } else if (taskTimer) {
-        label = taskTimer.task ? taskTimer.task.title : taskTimer.label;
-        timerType = "Task Timer";
-        statusText = taskTimer.status === "RUNNING" ? "🟢 Running" : "🟡 Paused";
-        const estMins = taskTimer.task?.estimatedMinutes && taskTimer.task.estimatedMinutes > 0
-          ? taskTimer.task.estimatedMinutes
-          : 25;
-        totalSeconds = estMins * 60;
-        elapsedSeconds = taskTimer.status === "RUNNING"
-          ? taskTimer.accumulatedSeconds + Math.max(0, Math.floor((Date.now() - taskTimer.lastResumedAt.getTime()) / 1000))
-          : taskTimer.accumulatedSeconds;
-        const remaining = Math.max(0, totalSeconds - elapsedSeconds);
-        if (taskTimer.status === "RUNNING") {
-          endsUnix = Math.floor(Date.now() / 1000) + remaining;
-        }
-      }
-
-      const progressBar = renderProgressBar(elapsedSeconds, totalSeconds);
-
-      const embed = new EmbedBuilder()
-        .setColor(0x8B5CF6)
-        .setTitle("⏱️ Active Timer Status")
-        .setDescription(
-          `🎯 **Label:** **${label}**\n` +
-          `🏷️ **Type:** \`${timerType}\` • **Status:** ${statusText}\n` +
-          (endsUnix
-            ? `⏳ **Remaining:** <t:${endsUnix}:R> (ends at <t:${endsUnix}:t>)\n\n`
-            : "\n") +
-          `${progressBar}`
-        );
-
-      await interaction.reply({ embeds: [embed], ephemeral: true });
-      return;
-    }
+    await interaction.reply({
+      embeds: [embed],
+      components: [...components, extraRow],
+      files,
+      ephemeral: true
+    });
   }
 };
