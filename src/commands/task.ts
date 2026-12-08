@@ -14,39 +14,33 @@ import { createTaskAddModal } from "../ui/modals/allModals.js";
 export const taskCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("task")
-    .setDescription("Manage tasks — pick an option above or press Enter for your task board")
-    .addBooleanOption(opt =>
-      opt
+    .setDescription("Manage your tasks")
+    .addSubcommand(sub =>
+      sub
         .setName("add")
-        .setDescription("Open the Add Tasks popup")
-        .setRequired(false)
+        .setDescription("Open the Add Tasks popup directly")
     )
-    .addBooleanOption(opt =>
-      opt
+    .addSubcommand(sub =>
+      sub
         .setName("edit")
         .setDescription("Edit or delete your pending tasks")
-        .setRequired(false)
     )
-    .addBooleanOption(opt =>
-      opt
+    .addSubcommand(sub =>
+      sub
         .setName("menu")
         .setDescription("Open your Today's Tasks board")
-        .setRequired(false)
     )
-    .addBooleanOption(opt =>
-      opt
+    .addSubcommand(sub =>
+      sub
         .setName("cancel")
         .setDescription("Cancel your current Add Tasks draft")
-        .setRequired(false)
     ),
 
   async execute(interaction: ChatInputCommandInteraction) {
+    const subcommand = interaction.options.getSubcommand();
     const userId = interaction.user.id;
-    const wantAdd = interaction.options.getBoolean("add");
-    const wantEdit = interaction.options.getBoolean("edit");
-    const wantCancel = interaction.options.getBoolean("cancel");
 
-    if (wantCancel) {
+    if (subcommand === "cancel") {
       const hadDraft = draftTaskSessions.delete(userId);
       await interaction.reply({
         content: hadDraft
@@ -57,16 +51,16 @@ export const taskCommand: BotCommand = {
       return;
     }
 
-    if (wantAdd) {
+    if (subcommand === "add") {
       await interaction.showModal(createTaskAddModal("Medium"));
       return;
     }
 
-    if (wantEdit) {
+    if (subcommand === "edit") {
       const pendingTasks = await getUserTasks(userId, "PENDING");
       if (pendingTasks.length === 0) {
         await interaction.reply({
-          content: "⚠️ You have no pending tasks to edit or delete. Use `/task add:True` or `/add` to create one!",
+          content: "⚠️ You have no pending tasks to edit or delete. Use `/task add` or `/add` to create one!",
           ephemeral: true
         });
         return;
@@ -81,7 +75,7 @@ export const taskCommand: BotCommand = {
       return;
     }
 
-    // Default (or menu:True): open Today's Tasks board
+    // menu
     await interaction.deferReply();
     const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
     await interaction.editReply({
