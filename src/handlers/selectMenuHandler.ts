@@ -18,6 +18,8 @@ import { updateGuildSettings, getGuildSettings } from "../services/guildService.
 import { createTaskAddModal, createTaskEditModal, createDraftCustomTimerModal, createDraftCustomDateModal, createAnnouncementModal, createBirthdayModal } from "../ui/modals/allModals.js";
 import { prisma } from "../database/prisma.js";
 import { buildEnzoDashboard, buildTaskEditCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
+import { buildPersonalNightCheckinCard } from "../modules/checkins/nightCheckinScheduler.js";
+import { toggleCheckinTaskStatus } from "../modules/checkins/checkinService.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import { getOrCreatePlayer, playNextTrack, FOCUS_PRESETS, resolveVoiceChannelForMember } from "../bots/jax/modules/musicService.js";
@@ -192,6 +194,25 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
     }
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
     await interaction.update({ embeds: [embed], components, files });
+    return true;
+  }
+
+  // 2a. Enzo: Personal Night Check-In Task Toggle
+  if (customId.startsWith("menu:enzo:night_toggle:") && interaction.isStringSelectMenu()) {
+    const ownerId = customId.split(":")[3];
+    if (ownerId && userId !== ownerId) {
+      await interaction.reply({ content: "🔒 Only the check-in owner can update these tasks.", ephemeral: true });
+      return true;
+    }
+    await interaction.deferUpdate();
+    for (const val of interaction.values) {
+      const taskId = parseInt(val, 10);
+      if (!isNaN(taskId)) {
+        await toggleCheckinTaskStatus(taskId, userId);
+      }
+    }
+    const { embed, components, files } = await buildPersonalNightCheckinCard(userId, interaction.user.username);
+    await interaction.editReply({ embeds: [embed], components, files });
     return true;
   }
 

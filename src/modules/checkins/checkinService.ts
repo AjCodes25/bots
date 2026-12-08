@@ -27,6 +27,21 @@ export async function saveNightCheckin(params: {
 }) {
   const today = new Date().toISOString().slice(0, 10);
 
+  const existing = await prisma.dailyCheckin.findFirst({
+    where: { userId: params.userId, date: today, type: "NIGHT" }
+  });
+
+  if (existing) {
+    return await prisma.dailyCheckin.update({
+      where: { id: existing.id },
+      data: {
+        completedSummary: params.completedSummary,
+        incompleteReasons: params.incompleteReasons,
+        notes: params.notes
+      }
+    });
+  }
+
   return await prisma.dailyCheckin.create({
     data: {
       userId: params.userId,
@@ -35,6 +50,37 @@ export async function saveNightCheckin(params: {
       completedSummary: params.completedSummary,
       incompleteReasons: params.incompleteReasons,
       notes: params.notes
+    }
+  });
+}
+
+export async function getTodayNightCheckinTasks(userId: string) {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  return await prisma.task.findMany({
+    where: {
+      userId,
+      OR: [
+        { createdAt: { gte: startOfToday } },
+        { completedAt: { gte: startOfToday } },
+        { status: "PENDING" }
+      ]
+    },
+    orderBy: [{ status: "desc" }, { createdAt: "asc" }]
+  });
+}
+
+export async function toggleCheckinTaskStatus(taskId: number, userId: string) {
+  const task = await prisma.task.findFirst({ where: { id: taskId, userId } });
+  if (!task) return null;
+
+  const isCompleting = task.status !== "COMPLETED";
+  return await prisma.task.update({
+    where: { id: taskId },
+    data: {
+      status: isCompleting ? "COMPLETED" : "PENDING",
+      completedAt: isCompleting ? new Date() : null
     }
   });
 }

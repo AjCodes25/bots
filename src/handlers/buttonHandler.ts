@@ -24,6 +24,9 @@ import {
   createModActionModal
 } from "../ui/modals/allModals.js";
 import { buildEnzoDashboard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions, pendingPomodoroLabels } from "../ui/dashboards/enzoDashboard.js";
+import { buildPersonalNightCheckinCard, buildNightCheckinSummaryCard } from "../modules/checkins/nightCheckinScheduler.js";
+import { getTodayNightCheckinTasks, saveNightCheckin } from "../modules/checkins/checkinService.js";
+import { recordDailyTaskActivity } from "../modules/users/userService.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import {
@@ -636,6 +639,59 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     // 9. Enzo: Night Check-In Modal
     if (customId === "btn:enzo:night_checkin" || customId === "checkin_night_btn") {
       await interaction.showModal(createNightCheckinModal());
+      return true;
+    }
+
+    // 9a. Enzo: Personal Night Check-In (Ephemeral)
+    if (customId === "btn:enzo:night_checkin_start" || customId === "btn:enzo:night_update") {
+      if (customId === "btn:enzo:night_checkin_start") {
+        await interaction.deferReply({ ephemeral: true });
+      } else {
+        await interaction.deferUpdate();
+      }
+      const { embed, components, files } = await buildPersonalNightCheckinCard(userId, interaction.user.username);
+      await interaction.editReply({ embeds: [embed], components, files });
+      return true;
+    }
+
+    if (customId === "btn:enzo:night_all_done") {
+      await interaction.deferUpdate();
+      const tasks = await getTodayNightCheckinTasks(userId);
+      for (const t of tasks) {
+        if (t.status !== "COMPLETED") {
+          await completeTask(t.id, userId);
+        }
+      }
+      const { embed, components, files } = await buildPersonalNightCheckinCard(userId, interaction.user.username);
+      await interaction.editReply({ embeds: [embed], components, files });
+      return true;
+    }
+
+    if (customId === "btn:enzo:night_submit") {
+      await interaction.deferUpdate();
+      const tasks = await getTodayNightCheckinTasks(userId);
+      const completed = tasks.filter(t => t.status === "COMPLETED").map(t => t.title);
+      const incomplete = tasks.filter(t => t.status !== "COMPLETED").map(t => t.title);
+
+      await saveNightCheckin({
+        userId,
+        completedSummary: completed.join(", ") || "None",
+        incompleteReasons: incomplete.join(", ") || "None"
+      });
+      await recordDailyTaskActivity(userId);
+
+      const { embed, components } = await buildNightCheckinSummaryCard(userId, interaction.user.username);
+      await interaction.editReply({ embeds: [embed], components, files: [] });
+      return true;
+    }
+
+    if (customId === "btn:enzo:night_skip") {
+      await interaction.update({
+        content: "⏭️ Night Check-In skipped. Have a good night! 🌙",
+        embeds: [],
+        components: [],
+        files: []
+      });
       return true;
     }
 

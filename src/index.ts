@@ -10,6 +10,7 @@ import { registerMessageCreateEvent } from "./events/messageCreate.js";
 import { registerVoiceStateUpdateEvent } from "./events/voiceStateUpdate.js";
 import { initReminderScheduler } from "./modules/reminders/reminderService.js";
 import { initDeadlineScheduler } from "./modules/tasks/deadlineScheduler.js";
+import { initNightCheckinScheduler } from "./modules/checkins/nightCheckinScheduler.js";
 import { checkDailyBirthdays } from "./bots/ivy/modules/birthdayService.js";
 
 // Tokens
@@ -96,6 +97,7 @@ async function startBot() {
         anyOnline = true;
         initReminderScheduler(enzoClient);
         initDeadlineScheduler(enzoClient);
+        initNightCheckinScheduler(enzoClient);
       } catch (err: any) {
         console.error(`❌ Bot 01 (Enzo) Failed to login: ${err.message}. Please check ENZO_TOKEN in .env!`);
       }
