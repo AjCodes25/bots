@@ -580,6 +580,11 @@ export function buildPomodoroPresetMenu(
         name: "⚡ Quick Sprint — 15m / 3m",
         value: "A short session for quick tasks and focused work.",
         inline: false
+      },
+      {
+        name: "⚙️ Custom Timer — Your Pace",
+        value: "Set your own work duration, break duration, and label.",
+        inline: false
       }
     )
     .setFooter({ text: "Click a preset below to start immediately!" });
@@ -603,6 +608,11 @@ export function buildPomodoroPresetMenu(
       .setCustomId(`btn:enzo:preset_sprint:${userId}`)
       .setLabel("Quick Sprint (15m)")
       .setEmoji("⚡")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:pomo_custom:${userId}`)
+      .setLabel("Custom")
+      .setEmoji("⚙️")
       .setStyle(ButtonStyle.Secondary)
   );
 
