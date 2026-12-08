@@ -108,7 +108,8 @@ export const timerCommand: BotCommand = {
         .addChoices(
           { name: "🍅 Pomodoro (25m / 5m)", value: "25_5" },
           { name: "📚 Deep Study (50m / 10m)", value: "50_10" },
-          { name: "⚡ Quick Sprint (15m / 3m)", value: "15_3" }
+          { name: "⚡ Quick Sprint (15m / 3m)", value: "15_3" },
+          { name: "🧠 Ultra Deep (90m / 30m)", value: "90_30" }
         )
         .setRequired(false)
     )
@@ -162,7 +163,8 @@ export const timerCommand: BotCommand = {
       const presets: Record<string, { work: number; break: number; type: "POMODORO" | "DEEP_STUDY"; label: string }> = {
         "25_5": { work: 25, break: 5, type: "POMODORO", label: "Pomodoro (25m)" },
         "50_10": { work: 50, break: 10, type: "DEEP_STUDY", label: "Deep Study (50m)" },
-        "15_3": { work: 15, break: 3, type: "POMODORO", label: "Quick Sprint (15m)" }
+        "15_3": { work: 15, break: 3, type: "POMODORO", label: "Quick Sprint (15m)" },
+        "90_30": { work: 90, break: 30, type: "DEEP_STUDY", label: "Ultra Deep (90m)" }
       };
       const cfg = presets[pomoChoice] ?? presets["25_5"]!;
       cancelUserTimer(userId);

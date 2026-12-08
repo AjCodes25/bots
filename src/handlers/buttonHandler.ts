@@ -542,7 +542,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   if (
     customId === "btn:enzo:preset_pomo" ||
     customId === "btn:enzo:preset_deep" ||
-    customId === "btn:enzo:preset_sprint"
+    customId === "btn:enzo:preset_sprint" ||
+    customId === "btn:enzo:preset_ultra"
   ) {
     const customLabel = pendingPomodoroLabels.get(userId);
     pendingPomodoroLabels.delete(userId);
@@ -550,7 +551,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     const presetMap = {
       "btn:enzo:preset_pomo": { work: 25, break: 5, type: "POMODORO" as const, defaultLabel: "Pomodoro (25m)" },
       "btn:enzo:preset_deep": { work: 50, break: 10, type: "DEEP_STUDY" as const, defaultLabel: "Deep Study (50m)" },
-      "btn:enzo:preset_sprint": { work: 15, break: 3, type: "POMODORO" as const, defaultLabel: "Quick Sprint (15m)" }
+      "btn:enzo:preset_sprint": { work: 15, break: 3, type: "POMODORO" as const, defaultLabel: "Quick Sprint (15m)" },
+      "btn:enzo:preset_ultra": { work: 90, break: 30, type: "DEEP_STUDY" as const, defaultLabel: "Ultra Deep (90m)" }
     };
     const cfg = presetMap[customId];
     const label = customLabel || cfg.defaultLabel;

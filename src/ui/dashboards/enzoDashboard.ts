@@ -582,6 +582,11 @@ export function buildPomodoroPresetMenu(
         inline: false
       },
       {
+        name: "🧠 Ultra Deep — 90m / 30m",
+        value: "Extended 90-minute deep work block with a 30-minute recharge.",
+        inline: false
+      },
+      {
         name: "⚙️ Custom Timer — Your Pace",
         value: "Set your own work duration, break duration, and label.",
         inline: false
@@ -608,6 +613,11 @@ export function buildPomodoroPresetMenu(
       .setCustomId(`btn:enzo:preset_sprint:${userId}`)
       .setLabel("Quick Sprint (15m)")
       .setEmoji("⚡")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:preset_ultra:${userId}`)
+      .setLabel("Ultra Deep (90m)")
+      .setEmoji("🧠")
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`btn:enzo:pomo_custom:${userId}`)

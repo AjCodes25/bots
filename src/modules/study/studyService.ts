@@ -245,30 +245,41 @@ export function startStudySession(params: {
   const timeoutHandle = setTimeout(async () => {
     activeStudySessions.delete(params.userId);
 
+    const isBreak = params.sessionType === "SHORT_BREAK" || params.sessionType === "LONG_BREAK";
+    const payload = buildTimerCompletionPayload({
+      userId: params.userId,
+      label: params.label,
+      durationMinutes: params.durationMinutes,
+      isBreak,
+      taskId: params.taskId
+    });
+
     try {
       const channel = await params.client.channels.fetch(params.channelId).catch(() => null);
-
       if (channel && channel.isSendable()) {
-        const isBreak = params.sessionType === "SHORT_BREAK" || params.sessionType === "LONG_BREAK";
-        const payload = buildTimerCompletionPayload({
-          userId: params.userId,
-          label: params.label,
-          durationMinutes: params.durationMinutes,
-          isBreak,
-          taskId: params.taskId
+        await channel.send(payload).catch(async () => {
+          // Retry without attachment in case Attach Files permission is missing
+          await channel.send({
+            content: payload.content,
+            embeds: payload.embeds,
+            components: payload.components
+          }).catch(console.error);
         });
-
-        await channel.send(payload);
       }
+    } catch (err) {
+      console.error("Failed to deliver channel study alarm:", err);
+    }
 
+    try {
       const user = await params.client.users.fetch(params.userId).catch(() => null);
       if (user) {
         await user.send({
-          content: `🔔 **Timer Complete!** Your **${params.durationMinutes}m** session (**${params.label}**) just finished!`
+          content: `🔔 **DING DING DING!** <@${params.userId}> Your **${params.durationMinutes}m** session (**${params.label}**) is complete!`,
+          embeds: payload.embeds
         }).catch(() => null);
       }
     } catch (err) {
-      console.error("Failed to deliver study alarm:", err);
+      console.error("Failed to deliver DM study alarm:", err);
     }
   }, durationMs);
 
