@@ -17,6 +17,7 @@ import {
   joinChallenge
 } from "../modules/community/communityService.js";
 import { getUserProfile } from "../modules/users/userService.js";
+import { buildWeeklyFocusLeaderboardEmbed } from "../modules/community/weeklyLeaderboardScheduler.js";
 import { THEME } from "../utils/theme.js";
 
 export function buildCommunityPanel(username: string): {
@@ -234,31 +235,8 @@ export const leaderboardCommand: BotCommand = {
     .setDescription("View top Bizzies community members by consistency streak and points"),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    const leaders = await getCommunityLeaderboard(10);
-
-    const embed = new EmbedBuilder()
-      .setColor(THEME.WARNING)
-      .setTitle("🏆 Bizzies Community Consistency Leaderboard")
-      .setDescription(
-        ">>> Honoring members who show up every single day. Ranked by active streak and points."
-      )
-      .setTimestamp();
-
-    if (leaders.length === 0) {
-      embed.setDescription(">>> *No members on the leaderboard yet. Start completing tasks to climb!*");
-    } else {
-      const medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"];
-      embed.addFields(
-        leaders.map((leader, i) => ({
-          name: `${medals[i] || "🔹"} <@${leader.userId}>`,
-          value: `🔥 **${leader.currentStreak} Day Streak** • ⭐ \`${leader.totalPoints} pts\` • 🎖️ Record: \`${leader.longestStreak}d\``,
-          inline: false
-        }))
-      );
-    }
-
-    embed.setFooter({ text: "Want to hide from the leaderboard? Use /deadline settings leaderboard:false" });
-
-    await interaction.reply({ embeds: [embed] });
+    await interaction.deferReply();
+    const embed = await buildWeeklyFocusLeaderboardEmbed(interaction.guild?.name ?? "Server");
+    await interaction.editReply({ embeds: [embed] });
   }
 };
