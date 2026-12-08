@@ -97,22 +97,22 @@ export function buildDashboardEmbed(user: User, stats: ProductivityStats): Embed
     .addFields(
       {
         name: "🎯 Task Completion Rate",
-        value: `> ${completionBar}\n> • **Completed:** \`${stats.completed}\` / \`${stats.total}\` tasks\n> • **Pending:** \`${stats.pending}\` active`,
-        inline: true
+        value: `${completionBar}\nCompleted: \`${stats.completed} / ${stats.total}\` • Pending: \`${stats.pending}\``,
+        inline: false
       },
       {
         name: "⏱️ On-Time Reliability",
-        value: `> ${onTimeBar}\n> • **On-Time:** \`${stats.completedOnTime}\` tasks\n> • **Overdue:** \`${stats.overdue}\` ${stats.overdue > 0 ? "⚠️" : "✨"}`,
-        inline: true
+        value: `${onTimeBar}\nOn-Time: \`${stats.completedOnTime}\` • Overdue: \`${stats.overdue}\` ${stats.overdue > 0 ? "⚠️" : "✨"}`,
+        inline: false
       },
       {
         name: "🔥 Consistency & Streaks",
-        value: `> • **Active Streak:** \`${stats.currentStreak} Days\` 🔥\n> • **Longest Streak:** \`${stats.longestStreak} Days\` 🏆\n> • **Tier:** \`${streakBadge}\``,
-        inline: true
+        value: `Active: \`${stats.currentStreak}d\` 🔥 • Best: \`${stats.longestStreak}d\` 🏆 • Tier: \`${streakBadge}\``,
+        inline: false
       },
       {
-        name: "📈 Output Velocity (Volume)",
-        value: `> • **Past 7 Days:** \`${stats.weeklyCompleted}\` tasks checked off\n> • **Past 30 Days:** \`${stats.monthlyCompleted}\` tasks checked off\n> • **Bizzies Points:** ⭐ \`${stats.totalPoints} pts\``,
+        name: "📈 Output Velocity",
+        value: `7 Days: \`${stats.weeklyCompleted} tasks\` • 30 Days: \`${stats.monthlyCompleted} tasks\` • Points: ⭐ \`${stats.totalPoints} pts\``,
         inline: false
       }
     )
