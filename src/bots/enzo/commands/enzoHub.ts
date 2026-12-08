@@ -1,24 +1,22 @@
 import { SlashCommandBuilder, EmbedBuilder, type ChatInputCommandInteraction } from "discord.js";
 import type { BotCommand } from "../../../types/command.js";
-import { THEME } from "../../../utils/theme.js";
 
 export const enzoHubCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("enzo")
-    .setDescription("View the complete Bizzies productivity & accountability command directory"),
+    .setDescription("View the Bizzies productivity command directory"),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    await interaction.deferReply({ ephemeral: true });
     const client = interaction.client;
-
-    const fetched = interaction.guild
-      ? await interaction.guild.commands.fetch().catch(() => null)
-      : await client.application?.commands.fetch().catch(() => null);
+    const guild = interaction.guild;
 
     const idByName = new Map<string, string>();
-    if (fetched) {
-      for (const c of fetched.values()) {
-        idByName.set(c.name, c.id);
+    if (guild) {
+      const fetched = await guild.commands.fetch().catch(() => null);
+      if (fetched) {
+        for (const c of fetched.values()) {
+          idByName.set(c.name, c.id);
+        }
       }
     }
 
@@ -29,101 +27,60 @@ export const enzoHubCommand: BotCommand = {
     };
 
     const embed = new EmbedBuilder()
-      .setColor(THEME.PRIMARY)
+      .setColor(0x8B5CF6)
       .setAuthor({
-        name: `${client.user.username} • Bizzies Productivity Hub`,
+        name: `${client.user.username} • Bizzies Command Directory`,
         iconURL: client.user.displayAvatarURL()
       })
-      .setTitle("🚀 Bizzies Productivity & Accountability System")
+      .setTitle("🚀 Bizzies Productivity Commands")
       .setDescription(
-        ">>> Welcome to **Bizzies**! Click any command below to auto-fill it in your message bar."
+        ">>> Click any command below to auto-fill it in your message bar."
       )
       .addFields(
         {
-          name: "🎮 1-Click Interactive Hubs (Non-Techie Friendly!)",
+          name: "📋 Tasks",
           value: [
-            `${cmd("add task")} • Open the Add Tasks popup directly`,
-            `${cmd("task menu")} • Interactive Task Hub (Buttons + Popup Modal Forms)`,
-            `${cmd("timer 25m")} / ${cmd("timer 50m")} • Instant Pomodoro & Deep Study sprints`,
-            `${cmd("checkin menu")} • Daily Accountability Hub (Morning, Night & Goals)`,
-            `${cmd("community menu")} • Bizzies Community Hub (Leaderboard & Challenges)`
+            `${cmd("add")} • Open the 5-task Add Tasks popup directly`,
+            `${cmd("task")} • Pick an action (**Add**, **Edit**, **Menu**, **Cancel**)`
           ].join("\n"),
           inline: false
         },
         {
-          name: "📋 Task Management",
+          name: "⏱️ Focus Timer",
           value: [
-            `${cmd("add task")} • Add tasks all at once via popup`,
-            `${cmd("task menu")} • Open the 1-click button control hub`,
-            `${cmd("task add")} • Create tasks (leave title blank for popup!)`
+            `${cmd("timer")} • Pick **pomodoro**, **custom**, **status**, **cancel** (or press Enter for the hub)`
           ].join("\n"),
           inline: false
         },
         {
-          name: "⏱️ Study & Focus Timer",
+          name: "🎯 Deadlines & Reminders",
           value: [
-            `${cmd("timer pomodoro")} • Open interactive Pomodoro preset menu`,
-            `${cmd("timer custom")} • Custom timer with \`work\`, \`break\` & \`label\``,
-            `${cmd("timer status")} • View active timer, remaining time & progress`,
-            `${cmd("timer cancel")} • Stop and cancel your running timer`
+            `${cmd("deadline")} • Pick **upcoming**, **today**, **reschedule**, or **settings**`
           ].join("\n"),
           inline: false
         },
         {
-          name: "🎯 Deadline & Reminder Tracking",
+          name: "🌙 Night Check-In",
           value: [
-            `${cmd("deadline upcoming")} • View deadlines coming up in the next 7 days`,
-            `${cmd("deadline today")} • View tasks that must be finished today`,
-            `${cmd("deadline reschedule")} • Adjust a deadline to a new time`,
-            `${cmd("deadline settings")} • Toggle DM alerts (24h, 3h, 30m, Overdue) & set timezone`
+            `${cmd("checkin night")} • Open your private daily Night Check-In & summary`
           ].join("\n"),
           inline: false
         },
         {
-          name: "📊 Productivity Analytics",
+          name: "📊 Analytics & Leaderboard",
           value: [
-            `${cmd("dashboard")} • Open your complete personal productivity dashboard`,
-            `${cmd("productivity streak")} • Check your consecutive day consistency streak`,
-            `${cmd("productivity weekly")} • Generate your 7-day productivity review`,
-            `${cmd("productivity monthly")} • Generate your 30-day productivity retrospective`
-          ].join("\n"),
-          inline: false
-        },
-        {
-          name: "🌙 Daily Accountability Check-Ins",
-          value: [
-            `${cmd("checkin night")} • Reflect on accomplishments and unfinished tasks`,
-            `${cmd("goals daily")} • Set or view today's primary focus goal`,
-            `${cmd("goals weekly")} • Set or view your main weekly objective`
-          ].join("\n"),
-          inline: false
-        },
-        {
-          name: "🏆 Community & Accountability Partners",
-          value: [
-            `${cmd("leaderboard")} • Community rankings by consistency streak & points`,
-            `${cmd("community partner")} • Pair with an accountability partner for mutual growth`,
-            `${cmd("community challenges")} • View and join active community pushes`
-          ].join("\n"),
-          inline: false
-        },
-        {
-          name: "🛡️ Server Tools & Utilities",
-          value: [
-            `${cmd("welcome")} • Server greeting and auto-role onboarding`,
-            `${cmd("antispam")} • Automated anti-flood, duplicate, and invite security`,
-            `${cmd("remind")} • Quick custom reminders with recurrence`,
-            `${cmd("ping")} • System latency, uptime & health diagnostics`
+            `${cmd("dashboard")} • View your Personal Productivity Dashboard`,
+            `${cmd("leaderboard")} • Weekly \`/timer\` focus & \`/add\` tasks leaderboard`
           ].join("\n"),
           inline: false
         }
       )
       .setFooter({
-        text: "Bizzies Community • Consistency over intensity. Build daily!",
-        iconURL: interaction.guild?.iconURL() ?? client.user.displayAvatarURL()
+        text: "Bizzies • Stay consistent! 💜",
+        iconURL: guild?.iconURL() ?? client.user.displayAvatarURL()
       })
       .setTimestamp();
 
-    await interaction.editReply({ embeds: [embed] });
+    await interaction.reply({ embeds: [embed] });
   }
 };
