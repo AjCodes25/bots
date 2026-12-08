@@ -11,45 +11,45 @@ import {
   buildTaskListEmbed
 } from "../modules/tasks/taskService.js";
 import { getUserProfile } from "../modules/users/userService.js";
-import { THEME } from "../utils/theme.js";
 
 export const deadlineCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("deadline")
-    .setDescription("Track deadlines — pick an option above or press Enter for today's deadlines")
-    .addBooleanOption(opt =>
+    .setDescription("Track deadlines and view reminder settings")
+    .addStringOption(opt =>
       opt
-        .setName("upcoming")
-        .setDescription("View deadlines coming up in the next 7 days")
-        .setRequired(false)
-    )
-    .addBooleanOption(opt =>
-      opt
-        .setName("today")
-        .setDescription("View tasks that must be finished today")
-        .setRequired(false)
+        .setName("action")
+        .setDescription("Choose what to do")
+        .addChoices(
+          { name: "🗓️ Upcoming (7d)", value: "upcoming" },
+          { name: "📅 Today", value: "today" },
+          { name: "🔄 Reschedule", value: "reschedule" },
+          { name: "⚙️ Settings", value: "settings" }
+        )
+        .setRequired(true)
     )
     .addStringOption(opt =>
       opt
-        .setName("reschedule")
-        .setDescription("Reschedule a task: '<id> <new_time>' (e.g. '1 2h' or '3 1d')")
-        .setRequired(false)
-    )
-    .addBooleanOption(opt =>
-      opt
-        .setName("settings")
-        .setDescription("View your deadline & DM alert settings")
+        .setName("reschedule_to")
+        .setDescription("For Reschedule: '<id> <new_time>' (e.g. '1 2h' or '3 1d')")
         .setRequired(false)
     ),
 
   async execute(interaction: ChatInputCommandInteraction) {
     const userId = interaction.user.id;
-    const wantUpcoming = interaction.options.getBoolean("upcoming");
-    const wantReschedule = interaction.options.getString("reschedule")?.trim();
-    const wantSettings = interaction.options.getBoolean("settings");
+    const action = interaction.options.getString("action", true);
+    const rescheduleInput = interaction.options.getString("reschedule_to")?.trim();
 
-    if (wantReschedule) {
-      const parts = wantReschedule.split(/\s+/);
+    if (action === "reschedule") {
+      if (!rescheduleInput) {
+        await interaction.reply({
+          content: "⚠️ Provide `reschedule_to` as `<task_id> <new_time>` — e.g. `/deadline action:🔄 Reschedule reschedule_to:1 2h`.",
+          ephemeral: true
+        });
+        return;
+      }
+
+      const parts = rescheduleInput.split(/\s+/);
       const taskId = parseInt(parts[0] ?? "", 10);
       const newTimeStr = parts.slice(1).join(" ");
       const newDeadline = newTimeStr ? parseDeadlineInput(newTimeStr) : null;
@@ -75,7 +75,7 @@ export const deadlineCommand: BotCommand = {
       return;
     }
 
-    if (wantSettings) {
+    if (action === "settings") {
       const profile = await getUserProfile(userId);
       const embed = new EmbedBuilder()
         .setColor(0x8B5CF6)
@@ -89,7 +89,7 @@ export const deadlineCommand: BotCommand = {
       return;
     }
 
-    if (wantUpcoming) {
+    if (action === "upcoming") {
       const now = new Date();
       const in7Days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
       const pending = await getUserTasks(userId, "PENDING");
@@ -99,7 +99,7 @@ export const deadlineCommand: BotCommand = {
       return;
     }
 
-    // Default / today
+    // today
     const now = new Date();
     const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
     const pending = await getUserTasks(userId, "PENDING");
