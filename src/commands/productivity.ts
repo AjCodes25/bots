@@ -7,6 +7,7 @@ import type { BotCommand } from "../types/command.js";
 import {
   calculateUserStats,
   buildDashboardEmbed,
+  getDashboardFiles,
   buildWeeklyReportEmbed,
   buildMonthlyReportEmbed
 } from "../modules/productivity/productivityService.js";
@@ -44,7 +45,7 @@ export const productivityCommand: BotCommand = {
 
     if (subcommand === "dashboard") {
       const embed = buildDashboardEmbed(interaction.user, stats);
-      await interaction.reply({ embeds: [embed] });
+      await interaction.reply({ embeds: [embed], files: getDashboardFiles() });
       return;
     }
 
@@ -118,6 +119,6 @@ export const dashboardCommand: BotCommand = {
   async execute(interaction: ChatInputCommandInteraction) {
     const stats = await calculateUserStats(interaction.user.id);
     const embed = buildDashboardEmbed(interaction.user, stats);
-    await interaction.reply({ embeds: [embed] });
+    await interaction.reply({ embeds: [embed], files: getDashboardFiles() });
   }
 };
