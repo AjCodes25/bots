@@ -145,7 +145,14 @@ export async function startTaskTimer(params: {
     };
   }
 
-  // 3. Create or resume session
+  // 3. Ensure UserProfile exists (TimerSession has a FK to UserProfile)
+  await prisma.userProfile.upsert({
+    where: { userId: params.userId },
+    create: { userId: params.userId },
+    update: {}
+  });
+
+  // 4. Create or resume session
   const session = await prisma.timerSession.create({
     data: {
       userId: params.userId,
