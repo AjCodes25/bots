@@ -15,7 +15,7 @@ import { checkDailyBirthdays } from "./bots/ivy/modules/birthdayService.js";
 // Tokens
 const enzoToken = process.env.ENZO_TOKEN || process.env.DISCORD_TOKEN;
 const ivyToken = process.env.IVY_TOKEN;
-const jaxToken = process.env.JAX_TOKEN;
+const jaxToken: string | undefined = undefined; // Disabled for now
 
 function createBotClient(): Client {
   const client = new Client({

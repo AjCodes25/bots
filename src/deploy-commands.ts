@@ -19,8 +19,8 @@ const enzoClientId = process.env.ENZO_CLIENT_ID || process.env.CLIENT_ID;
 const ivyToken = process.env.IVY_TOKEN;
 const ivyClientId = process.env.IVY_CLIENT_ID;
 
-const jaxToken = process.env.JAX_TOKEN;
-const jaxClientId = process.env.JAX_CLIENT_ID;
+const jaxToken: string | undefined = undefined; // Disabled for now
+const jaxClientId: string | undefined = undefined;
 
 async function deployToClient(token: string, clientId: string, botName: string, botCommands: any[]): Promise<boolean> {
   try {
