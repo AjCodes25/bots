@@ -487,38 +487,56 @@ export function buildPomodoroStartedCard(
   durationMinutes: number,
   endsAt: Date,
   breakMinutes?: number
-): { embed: EmbedBuilder; components: ActionRowBuilder<MessageActionRowComponentBuilder>[] } {
+): {
+  embed: EmbedBuilder;
+  components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
+  files: AttachmentBuilder[];
+} {
+  const timerCatPath = path.join(process.cwd(), "assets", "images", "enzo_timer_cat.png");
+  const files: AttachmentBuilder[] = [];
+  const hasTimerCat = fs.existsSync(timerCatPath);
+  if (hasTimerCat) {
+    files.push(new AttachmentBuilder(timerCatPath, { name: "enzo_timer_cat.png" }));
+  }
+
   const endsUnix = Math.floor(endsAt.getTime() / 1000);
   const progressBar = renderProgressBar(0, durationMinutes * 60);
 
   const embed = new EmbedBuilder()
     .setColor(COZY_PURPLE)
-    .setAuthor({ name: `${username}'s Focus Timer` })
+    .setAuthor({ name: username })
     .setTitle(`⏱️ ${label}`)
     .setDescription(
       `🟢 **Status:** Running (\`${durationMinutes}m\`${breakMinutes ? ` • \`${breakMinutes}m\` break after` : ""})\n` +
       `⏳ **Ends:** <t:${endsUnix}:R> at <t:${endsUnix}:t>\n\n` +
       `${progressBar}\n\n` +
-      `🔔 *You'll get an alert ping + popup here when time is up!*`
+      `> 🔔 *You'll get an alert ping + popup here when time is up!*`
     )
-    .setFooter({ text: "Stay locked in! 💪" });
+    .setFooter({ text: "🔒 Stay locked in! 💪" });
+
+  if (hasTimerCat) {
+    embed.setThumbnail("attachment://enzo_timer_cat.png");
+  }
 
   const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(`btn:enzo:clock_refresh:${userId}`)
-      .setLabel("🔄 Refresh")
+      .setLabel("Refresh")
+      .setEmoji("🔄")
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`btn:enzo:halt_session:${userId}`)
-      .setLabel("⏹️ Stop Timer")
+      .setLabel("Stop Timer")
+      .setEmoji("⏹️")
       .setStyle(ButtonStyle.Danger),
     new ButtonBuilder()
       .setCustomId(`btn:jump:enzo:${userId}`)
-      .setLabel("📅 Today's Tasks")
+      .setLabel("Today's Tasks")
+      .setEmoji("📅")
       .setStyle(ButtonStyle.Primary)
   );
 
-  return { embed, components: [row] };
+  return { embed, components: [row], files };
 }
 
 export async function buildLiveClockCard(
