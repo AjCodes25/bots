@@ -277,7 +277,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       durationMinutes: workMinutes
     });
 
-    const { embed, components } = buildPomodoroStartedCard(
+    const { embed, components, files } = buildPomodoroStartedCard(
       userId,
       interaction.user.username,
       tag,
@@ -286,7 +286,12 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       breakMinutes
     );
 
-    await interaction.reply({ embeds: [embed], components, ephemeral: true });
+    if (interaction.isFromMessage()) {
+      await interaction.update({ embeds: [embed], components, files });
+      return true;
+    }
+
+    await interaction.reply({ embeds: [embed], components, files, ephemeral: true });
     return true;
   }
 
