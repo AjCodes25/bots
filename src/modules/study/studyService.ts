@@ -8,6 +8,7 @@ import {
   type Client
 } from "discord.js";
 import { THEME } from "../../utils/theme.js";
+import { prisma } from "../../database/prisma.js";
 
 export interface StudySession {
   userId: string;
@@ -246,6 +247,23 @@ export function startStudySession(params: {
     activeStudySessions.delete(params.userId);
 
     const isBreak = params.sessionType === "SHORT_BREAK" || params.sessionType === "LONG_BREAK";
+    if (!isBreak && params.durationMinutes > 0) {
+      await prisma.userProfile.upsert({
+        where: { userId: params.userId },
+        create: {
+          userId: params.userId,
+          totalFocusMinutes: params.durationMinutes,
+          dailyFocusMinutes: params.durationMinutes,
+          weeklyFocusMinutes: params.durationMinutes
+        },
+        update: {
+          totalFocusMinutes: { increment: params.durationMinutes },
+          dailyFocusMinutes: { increment: params.durationMinutes },
+          weeklyFocusMinutes: { increment: params.durationMinutes }
+        }
+      }).catch(console.error);
+    }
+
     const payload = buildTimerCompletionPayload({
       userId: params.userId,
       label: params.label,
