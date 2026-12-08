@@ -145,12 +145,20 @@ export async function startTaskTimer(params: {
     };
   }
 
-  // 3. Ensure UserProfile exists (TimerSession has a FK to UserProfile)
+  // 3. Ensure UserProfile and GuildSettings exist (TimerSession has FKs)
   await prisma.userProfile.upsert({
     where: { userId: params.userId },
     create: { userId: params.userId },
     update: {}
   });
+
+  if (params.guildId) {
+    await prisma.guildSettings.upsert({
+      where: { guildId: params.guildId },
+      create: { guildId: params.guildId },
+      update: {}
+    });
+  }
 
   // 4. Create or resume session
   const session = await prisma.timerSession.create({
