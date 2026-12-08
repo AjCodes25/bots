@@ -55,13 +55,7 @@ export const enzoHubCommand: BotCommand = {
           value: [
             `${cmd("add task")} • Add tasks all at once via popup`,
             `${cmd("task menu")} • Open the 1-click button control hub`,
-            `${cmd("task add")} • Create tasks (leave title blank for popup!)`,
-            `${cmd("task list")} • Browse personal checklist with interactive checkboxes`,
-            `${cmd("task pending")} • Quick list of your active commitments`,
-            `${cmd("task overdue")} • View all tasks needing immediate attention`,
-            `${cmd("task complete")} • Mark tasks finished (with streak bonus)`,
-            `${cmd("task edit")} • Update task title, deadline, priority, or notes`,
-            `${cmd("task delete")} • Remove a task`
+            `${cmd("task add")} • Create tasks (leave title blank for popup!)`
           ].join("\n"),
           inline: false
         },
