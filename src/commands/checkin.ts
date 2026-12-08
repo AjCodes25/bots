@@ -8,7 +8,6 @@ import {
 } from "discord.js";
 import type { BotCommand } from "../types/command.js";
 import {
-  saveMorningCheckin,
   saveNightCheckin,
   setDailyGoal,
   setWeeklyGoal
@@ -24,16 +23,11 @@ export function buildCheckinPanel(username: string): {
 } {
   const embed = new EmbedBuilder()
     .setColor(THEME.PRIMARY)
-    .setTitle("🌅 Bizzies Daily Accountability Hub")
+    .setTitle("🌙 Bizzies Daily Accountability Hub")
     .setDescription(
-      `>>> Welcome **${username}**! Consistent morning intention-setting and evening reflection drive compounding results.\nUse the 1-click buttons below to log your check-ins and goals via quick popup forms!`
+      `>>> Welcome **${username}**! Consistent evening reflection and clear focus goals drive compounding results.\nUse the 1-click buttons below to log your night check-in and goals via quick popup forms!`
     )
     .addFields(
-      {
-        name: "🌅 Morning Check-In",
-        value: "Set your top 3 daily priorities and today's execution mindset.",
-        inline: true
-      },
       {
         name: "🌙 Night Reflection",
         value: "Record what you accomplished and review incomplete items.",
@@ -49,10 +43,6 @@ export function buildCheckinPanel(username: string): {
     .setTimestamp();
 
   const row1 = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId("checkin_morning_btn")
-      .setLabel("🌅 Morning Check-In")
-      .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId("checkin_night_btn")
       .setLabel("🌙 Night Reflection")
@@ -76,28 +66,11 @@ export function buildCheckinPanel(username: string): {
 export const checkinCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("checkin")
-    .setDescription("Daily morning and night accountability check-ins")
+    .setDescription("Daily night accountability check-ins")
     .addSubcommand(sub =>
       sub
         .setName("menu")
         .setDescription("Open the interactive Check-In & Goals Hub (Buttons & Popup Forms)")
-    )
-    .addSubcommand(sub =>
-      sub
-        .setName("morning")
-        .setDescription("Start your day with your top 3 priorities")
-        .addStringOption(opt =>
-          opt
-            .setName("priorities")
-            .setDescription("What are your top 3 main priorities for today?")
-            .setRequired(true)
-        )
-        .addStringOption(opt =>
-          opt
-            .setName("notes")
-            .setDescription("Mindset, obstacles, or extra context")
-            .setRequired(false)
-        )
     )
     .addSubcommand(sub =>
       sub
@@ -136,44 +109,6 @@ export const checkinCommand: BotCommand = {
     if (subcommand === "menu") {
       const { embed, components } = buildCheckinPanel(interaction.user.username);
       await interaction.reply({ embeds: [embed], components, ephemeral: true });
-      return;
-    }
-
-    if (subcommand === "morning") {
-      const priorities = interaction.options.getString("priorities", true);
-      const notes = interaction.options.getString("notes");
-
-      await saveMorningCheckin({
-        userId,
-        topPriorities: priorities,
-        notes
-      });
-
-      const embed = new EmbedBuilder()
-        .setColor(THEME.SUCCESS)
-        .setAuthor({
-          name: `Morning Commitment • ${interaction.user.username}`,
-          iconURL: interaction.user.displayAvatarURL()
-        })
-        .setTitle("🌅 Morning Check-In Logged!")
-        .setDescription(
-          `>>> Great start! Setting clear intentions is how Bizzies stay focused.`
-        )
-        .addFields(
-          {
-            name: "🎯 Top Priorities Today",
-            value: `>>> ${priorities}`,
-            inline: false
-          }
-        )
-        .setFooter({ text: "Use /task add to break these down into tracked tasks!" })
-        .setTimestamp();
-
-      if (notes) {
-        embed.addFields({ name: "📝 Context & Notes", value: notes });
-      }
-
-      await interaction.reply({ embeds: [embed] });
       return;
     }
 
