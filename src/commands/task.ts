@@ -25,7 +25,7 @@ export const taskCommand: BotCommand = {
           { name: "📋 Today's Tasks Menu", value: "menu" },
           { name: "✖️ Cancel Draft", value: "cancel" }
         )
-        .setRequired(false)
+        .setRequired(true)
     ),
 
   async execute(interaction: ChatInputCommandInteraction) {
