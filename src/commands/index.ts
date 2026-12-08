@@ -6,7 +6,7 @@ import { antiSpamCommand } from "./antispam.js";
 import { remindCommand } from "./remind.js";
 import { taskCommand } from "./task.js";
 import { addCommand } from "./add.js";
-import { deadlineCommand, reminderSettingsCommand } from "./deadline.js";
+import { deadlineCommand } from "./deadline.js";
 import { productivityCommand, dashboardCommand } from "./productivity.js";
 import { checkinCommand, goalsCommand } from "./checkin.js";
 import { communityCommand, leaderboardCommand } from "./community.js";
@@ -31,7 +31,6 @@ export const enzoCommands: BotCommand[] = [
   taskCommand,
   timerCommand,
   deadlineCommand,
-  reminderSettingsCommand,
   productivityCommand,
   dashboardCommand,
   checkinCommand,

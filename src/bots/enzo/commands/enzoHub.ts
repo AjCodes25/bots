@@ -75,7 +75,7 @@ export const enzoHubCommand: BotCommand = {
             `${cmd("deadline upcoming")} • View deadlines coming up in the next 7 days`,
             `${cmd("deadline today")} • View tasks that must be finished today`,
             `${cmd("deadline reschedule")} • Adjust a deadline to a new time`,
-            `${cmd("deadline settings")} or ${cmd("reminder settings")} • Toggle DM alerts (24h, 3h, 30m, Overdue) & set timezone`
+            `${cmd("deadline settings")} • Toggle DM alerts (24h, 3h, 30m, Overdue) & set timezone`
           ].join("\n"),
           inline: false
         },
