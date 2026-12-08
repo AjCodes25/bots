@@ -15,14 +15,16 @@ export function isModManager(member: GuildMember | null | undefined): boolean {
   // 3. mod-manager role (by ID or name)
   if (member.roles.cache.has(MOD_MANAGER_ROLE_ID)) return true;
 
-  return member.roles.cache.some(
-    r => r.name.toLowerCase() === MOD_MANAGER_ROLE_NAME.toLowerCase() ||
-         r.name.toLowerCase().includes("mod-manager")
-  );
+  return member.roles.cache.some(r => {
+    const lower = r.name.toLowerCase();
+    return lower === MOD_MANAGER_ROLE_NAME.toLowerCase() ||
+      lower.includes("mod-manager") ||
+      lower === "mod";
+  });
 }
 
 export const IVY_ACCESS_DENIED_MESSAGE =
-  "⛔ **Access Denied:** Ivy Bot and its management features are strictly restricted to members with the **mod-manager** role.";
+  "⛔ **Access Denied:** Ivy Bot and its management features are strictly restricted to members with the **mod-manager** or **mod** role.";
 
 export const IVY_COMMAND_NAMES = new Set([
   "ivy",
