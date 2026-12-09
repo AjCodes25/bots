@@ -235,7 +235,7 @@ export const leaderboardCommand: BotCommand = {
     .setDescription("View top Bizzies community members by consistency streak and points"),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    await interaction.deferReply();
+    await interaction.deferReply({ ephemeral: true });
     const embed = await buildWeeklyFocusLeaderboardEmbed(interaction.guild?.name ?? "Server");
     await interaction.editReply({ embeds: [embed] });
   }

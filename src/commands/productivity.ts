@@ -45,7 +45,7 @@ export const productivityCommand: BotCommand = {
 
     if (subcommand === "dashboard") {
       const embed = buildDashboardEmbed(interaction.user, stats);
-      await interaction.reply({ embeds: [embed], files: getDashboardFiles() });
+      await interaction.reply({ embeds: [embed], files: getDashboardFiles(), ephemeral: true });
       return;
     }
 
@@ -119,6 +119,6 @@ export const dashboardCommand: BotCommand = {
   async execute(interaction: ChatInputCommandInteraction) {
     const stats = await calculateUserStats(interaction.user.id);
     const embed = buildDashboardEmbed(interaction.user, stats);
-    await interaction.reply({ embeds: [embed], files: getDashboardFiles() });
+    await interaction.reply({ embeds: [embed], files: getDashboardFiles(), ephemeral: true });
   }
 };
