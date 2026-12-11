@@ -79,8 +79,8 @@ export const checkinCommand: BotCommand = {
         .addStringOption(opt =>
           opt
             .setName("accomplished")
-            .setDescription("What did you accomplish today?")
-            .setRequired(true)
+            .setDescription("What did you accomplish today? (leave blank for interactive check-in)")
+            .setRequired(false)
         )
         .addStringOption(opt =>
           opt
