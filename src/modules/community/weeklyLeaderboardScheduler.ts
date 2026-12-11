@@ -54,8 +54,8 @@ export function initWeeklyLeaderboardScheduler(client: Client): void {
     const ist = new Date(now.toLocaleString("en-US", { timeZone: process.env.BOT_TIMEZONE ?? "Asia/Kolkata" }));
     if (
       ist.getDay() !== targetDay ||
-      ist.getHours() !== targetHour ||
-      ist.getMinutes() !== targetMinute
+      ist.getHours() < targetHour ||
+      (ist.getHours() === targetHour && ist.getMinutes() < targetMinute)
     ) {
       return;
     }
@@ -66,7 +66,7 @@ export function initWeeklyLeaderboardScheduler(client: Client): void {
       if (lastSentWeekByGuild.get(guild.id) === weekKey) continue;
 
       const channel = guild.channels.cache.find(
-        c => c.isTextBased() && c.name === "leaderboard"
+        c => c.isTextBased() && c.name.toLowerCase().includes("leaderboard")
       );
       if (!channel || !channel.isSendable()) continue;
 
@@ -74,7 +74,7 @@ export function initWeeklyLeaderboardScheduler(client: Client): void {
       const embed = await buildWeeklyFocusLeaderboardEmbed(guild.name);
       await channel.send({ embeds: [embed] }).catch(console.error);
     }
-  }, 60_000);
+  }, 30_000);
 
   console.log(`🏆 Weekly Leaderboard Scheduler initialized (Sat ${String(targetHour).padStart(2, "0")}:${String(targetMinute).padStart(2, "0")} -> #leaderboard).`);
 }

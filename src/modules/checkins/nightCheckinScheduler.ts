@@ -178,7 +178,7 @@ export function initNightCheckinScheduler(client: Client): void {
   setInterval(async () => {
     const now = new Date();
     const ist = new Date(now.toLocaleString("en-US", { timeZone: process.env.BOT_TIMEZONE ?? "Asia/Kolkata" }));
-    if (ist.getHours() !== targetHour || ist.getMinutes() !== targetMinute) return;
+    if (ist.getHours() < targetHour || (ist.getHours() === targetHour && ist.getMinutes() < targetMinute)) return;
 
     const todayKey = ist.toISOString().slice(0, 10);
 
@@ -186,7 +186,7 @@ export function initNightCheckinScheduler(client: Client): void {
       if (lastSentDateByGuild.get(guild.id) === todayKey) continue;
 
       const channel = guild.channels.cache.find(
-        c => c.isTextBased() && c.name === "night-check-in"
+        c => c.isTextBased() && c.name.toLowerCase().includes("night-check-in")
       );
       if (!channel || !channel.isSendable()) continue;
 
@@ -194,7 +194,7 @@ export function initNightCheckinScheduler(client: Client): void {
       const { embed, components } = buildNightCheckinAnnouncement();
       await channel.send({ embeds: [embed], components }).catch(console.error);
     }
-  }, 60_000);
+  }, 30_000);
 
   console.log(`🌙 Night Check-In Scheduler initialized (${String(targetHour).padStart(2, "0")}:${String(targetMinute).padStart(2, "0")}).`);
 }
