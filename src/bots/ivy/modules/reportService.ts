@@ -137,7 +137,12 @@ export async function handleIvyMentionReport(message: Message): Promise<boolean>
           .setCustomId(`btn:ivy:report_warn:${targetUser.id}`)
           .setLabel("Warn")
           .setEmoji("⚠️")
-          .setStyle(ButtonStyle.Secondary)
+          .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId(`btn:ivy:report_ban:${targetUser.id}`)
+          .setLabel("Ban")
+          .setEmoji("🔨")
+          .setStyle(ButtonStyle.Danger)
       );
     }
     row.addComponents(

@@ -734,6 +734,21 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       return true;
     }
 
+    if (customId.startsWith("btn:ivy:report_ban:")) {
+      const targetId = customId.replace("btn:ivy:report_ban:", "");
+      const member = await interaction.guild?.members.fetch(targetId).catch(() => null);
+      if (!member) {
+        await interaction.reply({ content: "⚠️ Member not found in server.", ephemeral: true });
+        return true;
+      }
+      await member.ban({ reason: `Banned via Ivy report by ${interaction.user.tag}` }).catch(() => null);
+      await interaction.update({
+        content: `🔨 <@${targetId}> was banned by <@${userId}>.`,
+        components: []
+      });
+      return true;
+    }
+
     // 10. Ivy: Welcome Modal
     if (customId === "btn:ivy:welcome_modal") {
       const settings = await getGuildSettings(guildId);
