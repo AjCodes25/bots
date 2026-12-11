@@ -695,6 +695,45 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       return true;
     }
 
+    // 10. Ivy: Report Action Buttons (Mod-only)
+    if (customId === "btn:ivy:report_dismiss") {
+      await interaction.update({
+        content: `✅ Marked reviewed by <@${userId}>.`,
+        components: []
+      });
+      return true;
+    }
+
+    if (customId.startsWith("btn:ivy:report_timeout:")) {
+      const targetId = customId.replace("btn:ivy:report_timeout:", "");
+      const member = await interaction.guild?.members.fetch(targetId).catch(() => null);
+      if (!member) {
+        await interaction.reply({ content: "⚠️ Member not found in server.", ephemeral: true });
+        return true;
+      }
+      await member.timeout(10 * 60 * 1000, `Timed out via Ivy report by ${interaction.user.tag}`).catch(() => null);
+      await interaction.update({
+        content: `🔇 <@${targetId}> timed out for 10 minutes by <@${userId}>.`,
+        components: []
+      });
+      return true;
+    }
+
+    if (customId.startsWith("btn:ivy:report_warn:")) {
+      const targetId = customId.replace("btn:ivy:report_warn:", "");
+      const targetUser = await interaction.client.users.fetch(targetId).catch(() => null);
+      if (targetUser) {
+        await targetUser.send(
+          `⚠️ **Official Warning** from **${interaction.guild?.name ?? "Server"}**: Please follow server rules regarding promotions, spam, and respectful behavior.`
+        ).catch(() => null);
+      }
+      await interaction.update({
+        content: `⚠️ Warning sent to <@${targetId}> by <@${userId}>.`,
+        components: []
+      });
+      return true;
+    }
+
     // 10. Ivy: Welcome Modal
     if (customId === "btn:ivy:welcome_modal") {
       const settings = await getGuildSettings(guildId);
