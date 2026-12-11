@@ -232,11 +232,30 @@ export const communityCommand: BotCommand = {
 export const leaderboardCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("leaderboard")
-    .setDescription("View top Bizzies community members by consistency streak and points"),
+    .setDescription("View top Bizzies community members by focus time & tasks")
+    .addBooleanOption(opt =>
+      opt
+        .setName("post")
+        .setDescription("Post the leaderboard to #leaderboard now (for testing)")
+        .setRequired(false)
+    ),
 
   async execute(interaction: ChatInputCommandInteraction) {
     await interaction.deferReply({ ephemeral: true });
+    const wantPost = interaction.options.getBoolean("post");
     const embed = await buildWeeklyFocusLeaderboardEmbed(interaction.guild?.name ?? "Server");
+
+    if (wantPost && interaction.guild) {
+      const channel = interaction.guild.channels.cache.find(
+        c => c.isTextBased() && c.name === "leaderboard"
+      );
+      if (channel && channel.isSendable()) {
+        await channel.send({ embeds: [embed] });
+        await interaction.editReply({ content: `✅ Posted leaderboard to <#${channel.id}>!` });
+        return;
+      }
+    }
+
     await interaction.editReply({ embeds: [embed] });
   }
 };
