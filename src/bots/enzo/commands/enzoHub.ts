@@ -40,7 +40,7 @@ export const enzoHubCommand: BotCommand = {
         {
           name: "📋 Tasks",
           value: [
-            `${cmd("add")} • Open the 5-task Add Tasks popup directly`,
+            `${cmd("add task")} • Open the 5-task Add Tasks popup directly`,
             `${cmd("task")} • Pick an action (**Add**, **Edit**, **Menu**, **Cancel**)`
           ].join("\n"),
           inline: false
