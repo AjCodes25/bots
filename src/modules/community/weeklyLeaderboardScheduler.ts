@@ -51,15 +51,16 @@ export function initWeeklyLeaderboardScheduler(client: Client): void {
 
   setInterval(async () => {
     const now = new Date();
+    const ist = new Date(now.toLocaleString("en-US", { timeZone: process.env.BOT_TIMEZONE ?? "Asia/Kolkata" }));
     if (
-      now.getDay() !== targetDay ||
-      now.getHours() !== targetHour ||
-      now.getMinutes() !== targetMinute
+      ist.getDay() !== targetDay ||
+      ist.getHours() !== targetHour ||
+      ist.getMinutes() !== targetMinute
     ) {
       return;
     }
 
-    const weekKey = now.toISOString().slice(0, 10);
+    const weekKey = ist.toISOString().slice(0, 10);
 
     for (const guild of client.guilds.cache.values()) {
       if (lastSentWeekByGuild.get(guild.id) === weekKey) continue;

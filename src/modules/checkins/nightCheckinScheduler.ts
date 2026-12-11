@@ -178,9 +178,10 @@ export function initNightCheckinScheduler(client: Client): void {
 
   setInterval(async () => {
     const now = new Date();
-    if (now.getHours() !== targetHour || now.getMinutes() !== targetMinute) return;
+    const ist = new Date(now.toLocaleString("en-US", { timeZone: process.env.BOT_TIMEZONE ?? "Asia/Kolkata" }));
+    if (ist.getHours() !== targetHour || ist.getMinutes() !== targetMinute) return;
 
-    const todayKey = now.toISOString().slice(0, 10);
+    const todayKey = ist.toISOString().slice(0, 10);
 
     for (const guild of client.guilds.cache.values()) {
       if (lastSentDateByGuild.get(guild.id) === todayKey) continue;
