@@ -152,13 +152,12 @@ export async function buildNightCheckinSummaryCard(
   const embed = new EmbedBuilder()
     .setColor(COZY_PURPLE)
     .setAuthor({ name: username })
-    .setTitle("🏁 Your Night Check-In Summary")
+    .setTitle("🌙 Night Check-In Summary")
     .setDescription(
-      `**Completed:** \`${completed.length} / ${total}\` (**${pct}%**)\n` +
-      `${bar}\n\n` +
-      `**✅ Completed:**\n${completedText}\n\n` +
-      `**❌ Incomplete:**\n${incompleteText}\n\n` +
-      `Good night! Rest well and come back stronger tomorrow. 🌙`
+      `**✅ Completed Tasks:**\n${completedText}\n\n` +
+      `**❌ Incomplete Tasks:**\n${incompleteText}\n\n` +
+      `📊 **${completed.length} / ${total}** (**${pct}%**) • ${bar}\n` +
+      `*Good night! Rest well and come back stronger tomorrow. 🌙*`
     );
 
   const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
