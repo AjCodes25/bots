@@ -301,28 +301,15 @@ async function postNightCheckinToChannel(client: Client, dateKey: string): Promi
 export function initNightCheckinScheduler(client: Client): void {
   const targetHour = parseInt(process.env.NIGHT_CHECKIN_HOUR ?? "22", 10);
   const targetMinute = parseInt(process.env.NIGHT_CHECKIN_MINUTE ?? "0", 10);
-  const DEMO_DATE = "2026-12-13";
+  const DEMO_DONE_DATE = "2026-12-13";
   const defaultTz = process.env.BOT_TIMEZONE ?? "Asia/Kolkata";
-  const bootIst = getLocalDateParts(new Date(), defaultTz);
-
-  // One-time 1-minute demo today (2026-12-13) in #night-check-in
-  if (bootIst.dateKey === DEMO_DATE) {
-    setTimeout(async () => {
-      try {
-        console.log("🌙 Running 1-minute Night Check-In channel demo...");
-        await postNightCheckinToChannel(client, DEMO_DATE);
-      } catch (err) {
-        console.error("Failed during 1-minute Night Check-In demo:", err);
-      }
-    }, 60_000);
-  }
 
   // Daily 10:00 PM announcement in #night-check-in (from tomorrow onward)
   setInterval(async () => {
     try {
       const now = new Date();
       const ist = getLocalDateParts(now, defaultTz);
-      if (ist.dateKey === DEMO_DATE) return;
+      if (ist.dateKey === DEMO_DONE_DATE) return;
       if (ist.hour > targetHour || (ist.hour === targetHour && ist.minute >= targetMinute)) {
         await postNightCheckinToChannel(client, ist.dateKey);
       }
