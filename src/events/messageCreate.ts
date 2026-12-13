@@ -6,6 +6,21 @@ import { handleIvyDirectMessage, handleIvyMentionReport } from "../bots/ivy/modu
 export function registerMessageCreateEvent(client: Client) {
   client.on(Events.MessageCreate, async message => {
     try {
+      // React to public messages in #night-check-in and #leaderboard (including Enzo's public summaries/leaderboards)
+      if (
+        message.guild &&
+        message.author.id !== message.client.user?.id &&
+        "name" in message.channel &&
+        typeof message.channel.name === "string"
+      ) {
+        const chName = message.channel.name.toLowerCase();
+        if (chName.includes("night-check-in")) {
+          await message.react("🌙").catch(() => null);
+        } else if (chName.includes("leaderboard")) {
+          await message.react("🏆").catch(() => null);
+        }
+      }
+
       // 0. Handle Ivy DM complaints/feedback & @Ivy @user reports
       if (await handleIvyDirectMessage(message)) return;
       if (await handleIvyMentionReport(message)) return;
