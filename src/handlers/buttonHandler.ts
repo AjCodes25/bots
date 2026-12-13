@@ -679,8 +679,22 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       return true;
     }
 
-    // 9a. Enzo: Personal Night Check-In (Ephemeral) & Public Summary
-    if (customId === "btn:enzo:night_checkin_start" || customId === "btn:enzo:night_update") {
+    // 9a. Enzo: Personal Night Check-In (Ephemeral/Dismissible in #night-check-in) & Public Summary
+    if (customId === "btn:enzo:night_checkin_start") {
+      await interaction.deferReply({ ephemeral: true });
+      const tasks = await getTodayNightCheckinTasks(userId);
+      if (tasks.length === 0) {
+        await interaction.editReply({
+          content: "📋 You haven't added any tasks for today yet! Use `/add` to add tasks first."
+        });
+        return true;
+      }
+      const { embed, components } = await buildNightCheckinSummaryCard(userId, interaction.user.username);
+      await interaction.editReply({ embeds: [embed], components });
+      return true;
+    }
+
+    if (customId === "btn:enzo:night_update") {
       await interaction.deferReply({ ephemeral: true });
       const { embed, components, files } = await buildPersonalNightCheckinCard(userId, interaction.user.username);
       await interaction.editReply({ embeds: [embed], components, files });
