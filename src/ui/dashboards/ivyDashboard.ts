@@ -28,21 +28,6 @@ export async function buildIvyDashboard(
     )
     .addFields(
       {
-        name: "👋 Welcome System",
-        value: settings.welcomeEnabled ? "🟢 `Enabled`" : "🔴 `Disabled`",
-        inline: true
-      },
-      {
-        name: "📌 Welcome Channel",
-        value: settings.welcomeChannel ? `<#${settings.welcomeChannel}>` : "`Not configured`",
-        inline: true
-      },
-      {
-        name: "🎭 Auto-Role",
-        value: settings.welcomeRoleId ? `<@&${settings.welcomeRoleId}>` : "`None`",
-        inline: true
-      },
-      {
         name: "🛡️ Automated Anti-Spam",
         value: settings.antiSpamEnabled ? "🟢 `Active`" : "🔴 `Disabled`",
         inline: true
