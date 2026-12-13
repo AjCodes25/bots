@@ -99,7 +99,7 @@ export async function buildPersonalNightCheckinCard(
             .setLabel(t.title.slice(0, 80))
             .setDescription(t.status === "COMPLETED" ? "Currently: Completed (select to undo)" : "Currently: Incomplete (select to complete)")
             .setValue(t.id.toString())
-            .setEmoji(t.status === "COMPLETED" ? "✅" : "☐")
+            .setEmoji(t.status === "COMPLETED" ? "✅" : "⬜")
         )
       );
     components.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(toggleMenu));
