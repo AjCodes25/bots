@@ -44,6 +44,8 @@ import { prisma } from "../database/prisma.js";
 import { THEME } from "../utils/theme.js";
 import { isModManager, IVY_ACCESS_DENIED_MESSAGE } from "../utils/permissions.js";
 
+const nightSummaryMessageIds = new Map<string, { channelId: string; messageId: string }>();
+
 export async function handleButtonInteraction(interaction: ButtonInteraction): Promise<boolean> {
   const rawCustomId = interaction.customId;
   const userId = interaction.user.id;
@@ -642,13 +644,9 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       return true;
     }
 
-    // 9a. Enzo: Personal Night Check-In (Ephemeral)
+    // 9a. Enzo: Personal Night Check-In (Ephemeral) & Public Summary
     if (customId === "btn:enzo:night_checkin_start" || customId === "btn:enzo:night_update") {
-      if (customId === "btn:enzo:night_checkin_start") {
-        await interaction.deferReply({ ephemeral: true });
-      } else {
-        await interaction.deferUpdate();
-      }
+      await interaction.deferReply({ ephemeral: true });
       const { embed, components, files } = await buildPersonalNightCheckinCard(userId, interaction.user.username);
       await interaction.editReply({ embeds: [embed], components, files });
       return true;
@@ -681,7 +679,36 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       await recordDailyTaskActivity(userId);
 
       const { embed, components } = await buildNightCheckinSummaryCard(userId, interaction.user.username);
-      await interaction.editReply({ embeds: [embed], components, files: [] });
+
+      await interaction.editReply({
+        content: "✅ Night Check-In submitted!",
+        embeds: [],
+        components: [],
+        files: []
+      });
+
+      const todayKey = `${userId}:${new Date().toISOString().slice(0, 10)}`;
+      const existingRef = nightSummaryMessageIds.get(todayKey);
+      let updatedExisting = false;
+
+      if (existingRef && interaction.channel?.id === existingRef.channelId) {
+        const oldMsg = await interaction.channel.messages.fetch(existingRef.messageId).catch(() => null);
+        if (oldMsg) {
+          await oldMsg.edit({ content: `<@${userId}>`, embeds: [embed], components }).catch(() => null);
+          updatedExisting = true;
+        }
+      }
+
+      if (!updatedExisting && interaction.channel?.isSendable()) {
+        const sent = await interaction.channel.send({
+          content: `<@${userId}>`,
+          embeds: [embed],
+          components
+        }).catch(() => null);
+        if (sent) {
+          nightSummaryMessageIds.set(todayKey, { channelId: sent.channelId, messageId: sent.id });
+        }
+      }
       return true;
     }
 
