@@ -13,9 +13,27 @@ import {
 } from "discord.js";
 import { getTodayNightCheckinTasks } from "./checkinService.js";
 import { renderProgressBar } from "../../utils/theme.js";
+import { prisma } from "../../database/prisma.js";
 
 const COZY_PURPLE = 0x8B5CF6;
 const lastSentDateByGuild = new Map<string, string>();
+const lastSentDmByUser = new Map<string, string>();
+
+function getLocalDateParts(now: Date, tz: string): { hour: number; minute: number; dateKey: string } {
+  try {
+    const local = new Date(now.toLocaleString("en-US", { timeZone: tz }));
+    const y = local.getFullYear();
+    const m = String(local.getMonth() + 1).padStart(2, "0");
+    const d = String(local.getDate()).padStart(2, "0");
+    return { hour: local.getHours(), minute: local.getMinutes(), dateKey: `${y}-${m}-${d}` };
+  } catch {
+    const fallback = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+    const y = fallback.getFullYear();
+    const m = String(fallback.getMonth() + 1).padStart(2, "0");
+    const d = String(fallback.getDate()).padStart(2, "0");
+    return { hour: fallback.getHours(), minute: fallback.getMinutes(), dateKey: `${y}-${m}-${d}` };
+  }
+}
 
 export function buildNightCheckinAnnouncement(): {
   embed: EmbedBuilder;
@@ -177,22 +195,58 @@ export function initNightCheckinScheduler(client: Client): void {
 
   setInterval(async () => {
     const now = new Date();
-    const ist = new Date(now.toLocaleString("en-US", { timeZone: process.env.BOT_TIMEZONE ?? "Asia/Kolkata" }));
-    if (ist.getHours() < targetHour || (ist.getHours() === targetHour && ist.getMinutes() < targetMinute)) return;
+    const defaultTz = process.env.BOT_TIMEZONE ?? "Asia/Kolkata";
+    const ist = getLocalDateParts(now, defaultTz);
 
-    const todayKey = ist.toISOString().slice(0, 10);
+    // 1. Post channel announcement in #night-check-in at 10:00 PM server local time
+    if (ist.hour > targetHour || (ist.hour === targetHour && ist.minute >= targetMinute)) {
+      for (const guild of client.guilds.cache.values()) {
+        if (lastSentDateByGuild.get(guild.id) === ist.dateKey) continue;
 
-    for (const guild of client.guilds.cache.values()) {
-      if (lastSentDateByGuild.get(guild.id) === todayKey) continue;
+        const channel = guild.channels.cache.find(
+          c => c.isTextBased() && c.name.toLowerCase().includes("night-check-in")
+        );
+        if (!channel || !channel.isSendable()) continue;
 
-      const channel = guild.channels.cache.find(
-        c => c.isTextBased() && c.name.toLowerCase().includes("night-check-in")
-      );
-      if (!channel || !channel.isSendable()) continue;
+        lastSentDateByGuild.set(guild.id, ist.dateKey);
+        const { embed, components } = buildNightCheckinAnnouncement();
+        await channel.send({ embeds: [embed], components }).catch(console.error);
+      }
+    }
 
-      lastSentDateByGuild.set(guild.id, todayKey);
-      const { embed, components } = buildNightCheckinAnnouncement();
-      await channel.send({ embeds: [embed], components }).catch(console.error);
+    // 2. Send private DM Night Check-In at 10:00 PM in each user's own local timezone
+    try {
+      const profiles = await prisma.userProfile.findMany({
+        select: { userId: true, timezone: true }
+      });
+      const taskUsers = await prisma.task.findMany({
+        distinct: ["userId"],
+        select: { userId: true }
+      });
+
+      const userTzMap = new Map<string, string>();
+      for (const tu of taskUsers) userTzMap.set(tu.userId, defaultTz);
+      for (const p of profiles) userTzMap.set(p.userId, p.timezone || defaultTz);
+
+      for (const [uid, tz] of userTzMap.entries()) {
+        const local = getLocalDateParts(now, tz);
+        if (local.hour < targetHour || (local.hour === targetHour && local.minute < targetMinute)) continue;
+        if (lastSentDmByUser.get(uid) === local.dateKey) continue;
+
+        lastSentDmByUser.set(uid, local.dateKey);
+        const user = await client.users.fetch(uid).catch(() => null);
+        if (!user || user.bot) continue;
+
+        const { embed, components, files } = await buildPersonalNightCheckinCard(uid, user.username);
+        await user.send({
+          content: "🌙 **Your daily Night Check-In is here!**",
+          embeds: [embed],
+          components,
+          files
+        }).catch(() => null);
+      }
+    } catch (err) {
+      console.error("Failed during per-user Night Check-In DM dispatch:", err);
     }
   }, 30_000);
 
