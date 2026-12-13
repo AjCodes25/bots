@@ -44,7 +44,7 @@ export function buildWelcomeEmbed(
   member: GuildMember,
   settings: GuildSettings
 ): EmbedBuilder {
-  const defaultDesc = `👋 Welcome to **${member.guild.name}**, <@${member.id}>! Glad you're here ✨`;
+  const defaultDesc = `👋 Welcome <@${member.id}>!`;
   const desc = settings.welcomeMessage
     ? formatTemplate(settings.welcomeMessage, member)
     : defaultDesc;
@@ -134,24 +134,29 @@ export async function handleMemberJoin(member: GuildMember): Promise<void> {
       }
     }
 
-    // 3. Instantly send a wave in #general
+    // 3. Instantly send a wave + sticker in #general
     const generalChannel = member.guild.channels.cache.find(
       c => c.isTextBased() && c.name.toLowerCase().includes("general")
     );
     if (generalChannel && generalChannel.isSendable()) {
-      const waveSticker = member.guild.stickers.cache.find(
-        s => s.name.toLowerCase().includes("wave")
-      );
-      if (waveSticker) {
-        await generalChannel.send({
-          content: `👋 Say hi to <@${member.id}>!`,
-          stickers: [waveSticker.id]
-        }).catch(() => null);
-      } else {
-        await generalChannel.send({
-          content: `👋 Welcome <@${member.id}>! Everyone wave hello!`
-        }).catch(() => null);
-      }
+      const welcomeLine = `👋 Welcome <@${member.id}>`;
+      await generalChannel
+        .send({
+          content: welcomeLine,
+          stickers: ["749054660769218631"]
+        })
+        .catch(async () => {
+          const waveSticker = member.guild.stickers.cache.find(
+            s => s.name.toLowerCase().includes("wave")
+          );
+          await generalChannel
+            .send(
+              waveSticker
+                ? { content: welcomeLine, stickers: [waveSticker.id] }
+                : { content: welcomeLine }
+            )
+            .catch(() => null);
+        });
     }
   } catch (error) {
     console.error(`Error in handleMemberJoin for ${member.id}:`, error);
