@@ -33,34 +33,55 @@ export function parseHexColor(colorStr: string | null | undefined): number {
   return isNaN(num) ? THEME.PRIMARY : num;
 }
 
+export const WELCOME_STICKER_ID = "749054660769218631";
+
 export function getWelcomeFiles(): AttachmentBuilder[] {
-  const bannerPath = path.join(process.cwd(), "assets", "images", "ivy_welcome_banner.png");
-  return fs.existsSync(bannerPath)
-    ? [new AttachmentBuilder(bannerPath, { name: "ivy_welcome_banner.png" })]
-    : [];
+  return [];
+}
+
+export function buildWelcomeLine(
+  member: GuildMember,
+  settings?: GuildSettings
+): string {
+  return settings?.welcomeMessage
+    ? formatTemplate(settings.welcomeMessage, member)
+    : `👋 Welcome <@${member.id}>`;
 }
 
 export function buildWelcomeEmbed(
   member: GuildMember,
   settings: GuildSettings
 ): EmbedBuilder {
-  const defaultDesc = `👋 Welcome <@${member.id}>!`;
-  const desc = settings.welcomeMessage
-    ? formatTemplate(settings.welcomeMessage, member)
-    : defaultDesc;
-
+  const desc = buildWelcomeLine(member, settings);
   const color = settings.welcomeEmbedColor ? parseHexColor(settings.welcomeEmbedColor) : 0x8B5CF6;
 
-  const embed = new EmbedBuilder()
+  return new EmbedBuilder()
     .setColor(color)
     .setDescription(desc);
+}
 
-  const bannerPath = path.join(process.cwd(), "assets", "images", "ivy_welcome_banner.png");
-  if (fs.existsSync(bannerPath)) {
-    embed.setImage("attachment://ivy_welcome_banner.png");
-  }
-
-  return embed;
+async function sendWelcomeWave(
+  channel: { send: (options: any) => Promise<any> },
+  member: GuildMember,
+  welcomeLine: string
+): Promise<void> {
+  await channel
+    .send({
+      content: welcomeLine,
+      stickers: [WELCOME_STICKER_ID]
+    })
+    .catch(async () => {
+      const waveSticker = member.guild.stickers.cache.find(
+        s => s.name.toLowerCase().includes("wave")
+      );
+      await channel
+        .send(
+          waveSticker
+            ? { content: welcomeLine, stickers: [waveSticker.id] }
+            : { content: welcomeLine }
+        )
+        .catch(() => null);
+    });
 }
 
 export function buildGoodbyeEmbed(
@@ -120,43 +141,29 @@ export async function handleMemberJoin(member: GuildMember): Promise<void> {
       }
     }
 
-    // 2. Send welcome message if enabled
+    const welcomeLine = buildWelcomeLine(member, settings);
+
+    // 2. Send one-line welcome + wave sticker to configured welcome channel
     if (settings.welcomeEnabled && settings.welcomeChannel) {
       const channel = await member.guild.channels
         .fetch(settings.welcomeChannel)
         .catch(() => null);
 
       if (channel && channel.isSendable()) {
-        const embed = buildWelcomeEmbed(member, settings);
-        await channel.send({ embeds: [embed], files: getWelcomeFiles() }).catch((err: unknown) => {
-          console.error(`Failed to send welcome message in ${channel.id}:`, err);
-        });
+        await sendWelcomeWave(channel, member, welcomeLine);
       }
     }
 
-    // 3. Instantly send a wave + sticker in #general
+    // 3. Also send wave + sticker in #general if it's a different channel
     const generalChannel = member.guild.channels.cache.find(
       c => c.isTextBased() && c.name.toLowerCase().includes("general")
     );
-    if (generalChannel && generalChannel.isSendable()) {
-      const welcomeLine = `👋 Welcome <@${member.id}>`;
-      await generalChannel
-        .send({
-          content: welcomeLine,
-          stickers: ["749054660769218631"]
-        })
-        .catch(async () => {
-          const waveSticker = member.guild.stickers.cache.find(
-            s => s.name.toLowerCase().includes("wave")
-          );
-          await generalChannel
-            .send(
-              waveSticker
-                ? { content: welcomeLine, stickers: [waveSticker.id] }
-                : { content: welcomeLine }
-            )
-            .catch(() => null);
-        });
+    if (
+      generalChannel &&
+      generalChannel.isSendable() &&
+      generalChannel.id !== settings.welcomeChannel
+    ) {
+      await sendWelcomeWave(generalChannel, member, welcomeLine);
     }
   } catch (error) {
     console.error(`Error in handleMemberJoin for ${member.id}:`, error);
