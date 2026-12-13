@@ -19,14 +19,27 @@ function clearCamTimers(key: string): void {
   camOffTimers.delete(key);
 }
 
+function isCameraRequiredChannel(channelName?: string | null): boolean {
+  if (!channelName) return false;
+  const lower = channelName.toLowerCase();
+  return (
+    lower.includes("quiet room") ||
+    lower.includes("quite room") ||
+    lower.includes("girls only") ||
+    lower.includes("girls-only")
+  );
+}
+
 function handleCameraRule(newState: VoiceState): void {
   const member = newState.member;
   if (!member || member.user.bot) return;
 
   const key = `${newState.guild.id}:${member.id}`;
+  const channel = newState.channel;
+  const channelName = channel?.name ?? "";
 
-  // Left voice channel or turned camera ON -> clear timers
-  if (!newState.channelId || newState.selfVideo) {
+  // Left voice channel, moved to a non-cam channel, or turned camera ON -> clear timers
+  if (!newState.channelId || !isCameraRequiredChannel(channelName) || newState.selfVideo) {
     clearCamTimers(key);
     return;
   }
@@ -34,13 +47,10 @@ function handleCameraRule(newState: VoiceState): void {
   // Already tracking camera-off for this user
   if (camOffTimers.has(key)) return;
 
-  const channel = newState.channel;
-  const channelName = channel?.name ?? "voice channel";
-
   const warnTimeout = setTimeout(async () => {
     try {
       const latest = await newState.guild.members.fetch(member.id).catch(() => null);
-      if (!latest?.voice.channelId || latest.voice.selfVideo) return;
+      if (!latest?.voice.channelId || !isCameraRequiredChannel(latest.voice.channel?.name) || latest.voice.selfVideo) return;
 
       const warnMsg = `⚠️ <@${member.id}> **Camera Warning:** Your camera has been off for **10 minutes** in **${channelName}**. Please turn it on within **5 minutes** or you will be disconnected.`;
       if (latest.voice.channel?.isSendable()) {
@@ -56,7 +66,7 @@ function handleCameraRule(newState: VoiceState): void {
     camOffTimers.delete(key);
     try {
       const latest = await newState.guild.members.fetch(member.id).catch(() => null);
-      if (!latest?.voice.channelId || latest.voice.selfVideo) return;
+      if (!latest?.voice.channelId || !isCameraRequiredChannel(latest.voice.channel?.name) || latest.voice.selfVideo) return;
 
       await latest.voice.disconnect("Camera off for 15 minutes").catch(console.error);
       await member.send(
@@ -70,11 +80,20 @@ function handleCameraRule(newState: VoiceState): void {
   camOffTimers.set(key, { warnTimeout, kickTimeout });
 }
 
+export function registerCameraRuleEvent(client: Client) {
+  client.on(Events.VoiceStateUpdate, async (_oldState: VoiceState, newState: VoiceState) => {
+    try {
+      handleCameraRule(newState);
+    } catch (error) {
+      console.error("Error in Ivy CameraRule handler:", error);
+    }
+  });
+}
+
 export function registerVoiceStateUpdateEvent(client: Client) {
   client.on(Events.VoiceStateUpdate, async (oldState: VoiceState, newState: VoiceState) => {
     try {
       await handleVoiceStateUpdate(oldState, newState, client);
-      handleCameraRule(newState);
     } catch (error) {
       console.error("Error in VoiceStateUpdate handler:", error);
     }

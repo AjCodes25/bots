@@ -7,7 +7,7 @@ import { registerCommandHandler } from "./handlers/commandHandler.js";
 import { registerGuildMemberAddEvent } from "./events/guildMemberAdd.js";
 import { registerGuildMemberRemoveEvent } from "./events/guildMemberRemove.js";
 import { registerMessageCreateEvent } from "./events/messageCreate.js";
-import { registerVoiceStateUpdateEvent } from "./events/voiceStateUpdate.js";
+import { registerVoiceStateUpdateEvent, registerCameraRuleEvent } from "./events/voiceStateUpdate.js";
 import { initReminderScheduler } from "./modules/reminders/reminderService.js";
 import { initDeadlineScheduler } from "./modules/tasks/deadlineScheduler.js";
 import { initNightCheckinScheduler } from "./modules/checkins/nightCheckinScheduler.js";
@@ -64,6 +64,7 @@ if (enzoToken) {
     registerGuildMemberAddEvent(enzoClient);
     registerGuildMemberRemoveEvent(enzoClient);
     registerMessageCreateEvent(enzoClient);
+    registerCameraRuleEvent(enzoClient);
   }
 }
 
@@ -74,6 +75,7 @@ if (ivyToken) {
   registerGuildMemberAddEvent(ivyClient);
   registerGuildMemberRemoveEvent(ivyClient);
   registerMessageCreateEvent(ivyClient);
+  registerCameraRuleEvent(ivyClient);
 }
 
 if (jaxToken) {
