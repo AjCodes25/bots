@@ -495,7 +495,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
     // 3g. Enzo: Timer 100% Complete - "Halt options" Actions
     if (customId === "btn:enzo:halt_session") {
-      cancelStudySession(userId);
+      cancelStudySession(userId, true);
       await stopTaskTimer(userId, interaction.client);
       await interaction.reply({
         content: `⏹️ **Session Halted & Logged.** Great work today! Rest, hydrate, and check your stats anytime with \`/enzo\`.`,

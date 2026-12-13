@@ -34,9 +34,9 @@ interface ActiveTimer {
 
 export const activeTimers = new Map<string, ActiveTimer>();
 
-export function cancelUserTimer(userId: string): boolean {
+export function cancelUserTimer(userId: string, recordElapsed: boolean = false): boolean {
   const existing = activeTimers.get(userId);
-  const cancelledStudy = cancelStudySession(userId);
+  const cancelledStudy = cancelStudySession(userId, recordElapsed);
   if (!existing) return cancelledStudy;
 
   clearTimeout(existing.timeoutHandle);
