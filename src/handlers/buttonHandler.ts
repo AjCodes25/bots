@@ -393,9 +393,20 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
         await interaction.reply({ content: `⚠️ Task #${taskId} could not be deleted.`, ephemeral: true });
         return true;
       }
-      const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-      await interaction.update({ embeds: [embed], components, files });
-      await interaction.followUp({ content: `🗑️ Task **#${taskId}: ${deleted.title}** has been deleted!`, ephemeral: true });
+      if (interaction.channel?.isSendable()) {
+        await upsertPublicTaskBoard(
+          interaction.channel,
+          userId,
+          interaction.user.username,
+          interaction.client.user?.id
+        );
+      }
+      await interaction.update({
+        content: `🗑️ Task **#${taskId}: ${deleted.title}** has been deleted!`,
+        embeds: [],
+        components: [],
+        files: []
+      });
       return true;
     }
 

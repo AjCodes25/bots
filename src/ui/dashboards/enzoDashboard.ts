@@ -448,7 +448,13 @@ function messageBelongsToUserBoard(msg: Message, userId: string, botUserId?: str
   for (const row of msg.components) {
     if (!("components" in row)) continue;
     for (const comp of row.components) {
-      if ("customId" in comp && comp.customId === `btn:enzo:task_add:${userId}`) {
+      if (
+        "customId" in comp &&
+        typeof comp.customId === "string" &&
+        (comp.customId === `btn:enzo:task_add:${userId}` ||
+          comp.customId.endsWith(`_${userId}`) ||
+          comp.customId.endsWith(`:${userId}`))
+      ) {
         return true;
       }
     }
@@ -481,21 +487,30 @@ export async function upsertPublicTaskBoard(
   if (cachedMsgId && channel.messages) {
     const cachedMsg = (await channel.messages.fetch(cachedMsgId).catch(() => null)) as Message | null;
     if (cachedMsg) {
-      await cachedMsg.edit(payload).catch(() => null);
-      return cachedMsg;
+      const edited = await cachedMsg.edit(payload).catch((err: unknown) => {
+        console.error("upsertPublicTaskBoard cached edit error:", err);
+        return null;
+      });
+      if (edited) return edited;
     }
   }
 
   if (channel.messages) {
-    const recent = await channel.messages.fetch({ limit: 50 }).catch(() => null);
+    const recent = await channel.messages.fetch({ limit: 50 }).catch((err: unknown) => {
+      console.error("upsertPublicTaskBoard fetch recent error:", err);
+      return null;
+    });
     if (recent && typeof recent.find === "function") {
       const existing = recent.find((m: Message) => messageBelongsToUserBoard(m, userId, botUserId)) as
         | Message
         | undefined;
       if (existing) {
         publicTaskBoardMessages.set(key, existing.id);
-        await existing.edit(payload).catch(() => null);
-        return existing;
+        const edited = await existing.edit(payload).catch((err: unknown) => {
+          console.error("upsertPublicTaskBoard existing edit error:", err);
+          return null;
+        });
+        if (edited) return edited;
       }
     }
   }

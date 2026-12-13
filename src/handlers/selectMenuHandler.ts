@@ -17,7 +17,7 @@ import { startTaskTimer } from "../bots/enzo/modules/taskTimerService.js";
 import { updateGuildSettings, getGuildSettings } from "../services/guildService.js";
 import { createTaskAddModal, createTaskEditModal, createDraftCustomTimerModal, createDraftCustomDateModal, createAnnouncementModal, createBirthdayModal } from "../ui/modals/allModals.js";
 import { prisma } from "../database/prisma.js";
-import { buildEnzoDashboard, buildTaskEditCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, upsertPublicTaskBoard, buildTaskEditCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
 import { buildPersonalNightCheckinCard } from "../modules/checkins/nightCheckinScheduler.js";
 import { toggleCheckinTaskStatus } from "../modules/checkins/checkinService.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
@@ -354,12 +354,20 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
       return true;
     }
 
-    const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.update({ embeds: [embed], components });
+    if (interaction.channel?.isSendable()) {
+      await upsertPublicTaskBoard(
+        interaction.channel,
+        userId,
+        interaction.user.username,
+        interaction.client.user?.id
+      );
+    }
 
-    await interaction.followUp({
+    await interaction.update({
       content: `🗑️ Task **#${taskId}: ${deleted.title}** has been deleted!`,
-      ephemeral: true
+      embeds: [],
+      components: [],
+      files: []
     });
     return true;
   }

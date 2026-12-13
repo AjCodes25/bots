@@ -21,7 +21,7 @@ import { setMemberBirthday } from "../bots/ivy/modules/birthdayService.js";
 import { publishOrUpdateInstruction } from "../bots/ivy/modules/instructionService.js";
 import { activeGuildPlayers } from "../bots/jax/modules/musicService.js";
 import { startStudySession } from "../modules/study/studyService.js";
-import { buildEnzoDashboard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, upsertPublicTaskBoard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import { prisma } from "../database/prisma.js";
@@ -239,7 +239,14 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       return true;
     }
 
-    const { embed: dashEmbed, components: dashComponents } = await buildEnzoDashboard(userId, interaction.user.username);
+    if (interaction.channel?.isSendable()) {
+      await upsertPublicTaskBoard(
+        interaction.channel,
+        userId,
+        interaction.user.username,
+        interaction.client.user?.id
+      );
+    }
 
     const embed = new EmbedBuilder()
       .setColor(THEME.SUCCESS)
@@ -251,9 +258,8 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       .setTimestamp();
 
     await interaction.reply({
-      content: `🎉 Task **#${taskId}** has been updated! Here is your fresh dashboard:`,
-      embeds: [embed, dashEmbed],
-      components: dashComponents,
+      content: `🎉 Task **#${taskId}** has been updated! Your public task board has been refreshed.`,
+      embeds: [embed],
       ephemeral: true
     });
     return true;
