@@ -6,6 +6,7 @@ import type { BotCommand } from "../types/command.js";
 import { getUserTasks } from "../modules/tasks/taskService.js";
 import {
   buildEnzoDashboard,
+  upsertPublicTaskBoard,
   buildTaskManageCard,
   draftTaskSessions
 } from "../ui/dashboards/enzoDashboard.js";
@@ -68,6 +69,18 @@ export const taskCommand: BotCommand = {
     }
 
     // Default / menu
+    if (interaction.channel?.isSendable()) {
+      await interaction.deferReply({ ephemeral: true });
+      await upsertPublicTaskBoard(
+        interaction.channel,
+        userId,
+        interaction.user.username,
+        interaction.client.user?.id
+      );
+      await interaction.editReply({ content: "✅ Your task board has been updated in this channel!" });
+      return;
+    }
+
     await interaction.deferReply();
     const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
     await interaction.editReply({

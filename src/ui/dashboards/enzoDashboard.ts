@@ -8,6 +8,7 @@ import {
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   AttachmentBuilder,
+  type Message,
   type MessageActionRowComponentBuilder
 } from "discord.js";
 import { getUserTasks, formatPriority } from "../../modules/tasks/taskService.js";
@@ -438,6 +439,70 @@ export async function buildEnzoDashboard(
   components.push(row2);
 
   return { embed, components, files };
+}
+
+const publicTaskBoardMessages = new Map<string, string>();
+
+function messageBelongsToUserBoard(msg: Message, userId: string, botUserId?: string): boolean {
+  if (botUserId && msg.author.id !== botUserId) return false;
+  for (const row of msg.components) {
+    if (!("components" in row)) continue;
+    for (const comp of row.components) {
+      if ("customId" in comp && comp.customId === `btn:enzo:task_add:${userId}`) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Ensures each user has at most one public task board message per channel,
+ * editing their existing board in-place instead of posting a new message.
+ */
+export async function upsertPublicTaskBoard(
+  channel: {
+    id: string;
+    isSendable: () => boolean;
+    messages?: { fetch: (options: any) => Promise<any> };
+    send: (options: any) => Promise<Message>;
+  },
+  userId: string,
+  username: string,
+  botUserId?: string
+): Promise<Message | null> {
+  if (!channel.isSendable()) return null;
+
+  const { embed, components, files } = await buildEnzoDashboard(userId, username);
+  const payload = { embeds: [embed], components, files };
+  const key = `${channel.id}:${userId}`;
+
+  const cachedMsgId = publicTaskBoardMessages.get(key);
+  if (cachedMsgId && channel.messages) {
+    const cachedMsg = (await channel.messages.fetch(cachedMsgId).catch(() => null)) as Message | null;
+    if (cachedMsg) {
+      await cachedMsg.edit(payload).catch(() => null);
+      return cachedMsg;
+    }
+  }
+
+  if (channel.messages) {
+    const recent = await channel.messages.fetch({ limit: 50 }).catch(() => null);
+    if (recent && typeof recent.find === "function") {
+      const existing = recent.find((m: Message) => messageBelongsToUserBoard(m, userId, botUserId)) as
+        | Message
+        | undefined;
+      if (existing) {
+        publicTaskBoardMessages.set(key, existing.id);
+        await existing.edit(payload).catch(() => null);
+        return existing;
+      }
+    }
+  }
+
+  const sent = await channel.send(payload);
+  publicTaskBoardMessages.set(key, sent.id);
+  return sent;
 }
 
 export function buildPrioritySelectCard(): {

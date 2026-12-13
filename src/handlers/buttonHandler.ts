@@ -23,7 +23,7 @@ import {
   createMusicVolumeModal,
   createModActionModal
 } from "../ui/modals/allModals.js";
-import { buildEnzoDashboard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions, pendingPomodoroLabels } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, upsertPublicTaskBoard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions, pendingPomodoroLabels } from "../ui/dashboards/enzoDashboard.js";
 import { buildPersonalNightCheckinCard, buildNightCheckinSummaryCard } from "../modules/checkins/nightCheckinScheduler.js";
 import { getTodayNightCheckinTasks, saveNightCheckin } from "../modules/checkins/checkinService.js";
 import { recordDailyTaskActivity } from "../modules/users/userService.js";
@@ -216,18 +216,27 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     if (deletedIds.length > 0) summaryParts.push(`Deleted **${deletedIds.length}** task(s)`);
 
     await interaction.editReply({
-      content: `✅ ${summaryParts.join(" & ")}! Posted updated board to the channel.`,
+      content: `✅ ${summaryParts.join(" & ")}! Your public task board has been updated.`,
       embeds: [],
       components: [],
       files: []
     });
 
-    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.followUp({
-      embeds: [embed],
-      components,
-      files
-    });
+    if (interaction.channel?.isSendable()) {
+      await upsertPublicTaskBoard(
+        interaction.channel,
+        userId,
+        interaction.user.username,
+        interaction.client.user?.id
+      );
+    } else {
+      const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+      await interaction.followUp({
+        embeds: [embed],
+        components,
+        files
+      });
+    }
     return true;
   }
 
