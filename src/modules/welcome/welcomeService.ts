@@ -33,8 +33,6 @@ export function parseHexColor(colorStr: string | null | undefined): number {
   return isNaN(num) ? THEME.PRIMARY : num;
 }
 
-export const WELCOME_STICKER_ID = "749054660769218631";
-
 export function getWelcomeFiles(): AttachmentBuilder[] {
   return [];
 }
@@ -58,30 +56,6 @@ export function buildWelcomeEmbed(
   return new EmbedBuilder()
     .setColor(color)
     .setDescription(desc);
-}
-
-async function sendWelcomeWave(
-  channel: { send: (options: any) => Promise<any> },
-  member: GuildMember,
-  welcomeLine: string
-): Promise<void> {
-  await channel
-    .send({
-      content: welcomeLine,
-      stickers: [WELCOME_STICKER_ID]
-    })
-    .catch(async () => {
-      const waveSticker = member.guild.stickers.cache.find(
-        s => s.name.toLowerCase().includes("wave")
-      );
-      await channel
-        .send(
-          waveSticker
-            ? { content: welcomeLine, stickers: [waveSticker.id] }
-            : { content: welcomeLine }
-        )
-        .catch(() => null);
-    });
 }
 
 export function buildGoodbyeEmbed(
@@ -141,7 +115,7 @@ export async function handleMemberJoin(member: GuildMember): Promise<void> {
       }
     }
 
-    // 2. Send one-line welcome + wave sticker directly in #general
+    // 2. Send one-line welcome directly in #general
     if (settings.welcomeEnabled) {
       const welcomeLine = buildWelcomeLine(member, settings);
       let generalChannel = member.guild.channels.cache.find(
@@ -154,7 +128,7 @@ export async function handleMemberJoin(member: GuildMember): Promise<void> {
         ) ?? undefined;
       }
       if (generalChannel && generalChannel.isSendable()) {
-        await sendWelcomeWave(generalChannel, member, welcomeLine);
+        await generalChannel.send({ content: welcomeLine }).catch(() => null);
       }
     }
   } catch (error) {
