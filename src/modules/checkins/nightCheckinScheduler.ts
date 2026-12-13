@@ -305,16 +305,16 @@ export function initNightCheckinScheduler(client: Client): void {
   const defaultTz = process.env.BOT_TIMEZONE ?? "Asia/Kolkata";
   const bootIst = getLocalDateParts(new Date(), defaultTz);
 
-  // One-time 2-minute demo today (2026-12-13) in #night-check-in
+  // One-time 1-minute demo today (2026-12-13) in #night-check-in
   if (bootIst.dateKey === DEMO_DATE) {
     setTimeout(async () => {
       try {
-        console.log("🌙 Running 2-minute Night Check-In channel demo...");
+        console.log("🌙 Running 1-minute Night Check-In channel demo...");
         await postNightCheckinToChannel(client, DEMO_DATE);
       } catch (err) {
-        console.error("Failed during 2-minute Night Check-In demo:", err);
+        console.error("Failed during 1-minute Night Check-In demo:", err);
       }
-    }, 2 * 60_000);
+    }, 60_000);
   }
 
   // Daily 10:00 PM announcement in #night-check-in (from tomorrow onward)
