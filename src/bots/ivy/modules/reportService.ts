@@ -92,21 +92,17 @@ export async function handleIvyMentionReport(message: Message): Promise<boolean>
     }
   }
 
+  // Only treat as a report when another @user is mentioned or replying to a user's message
+  if (!targetUser) {
+    return false;
+  }
+
   // Strip @ivy and @target mentions and leading "is"
   let issueText = message.content
     .replace(new RegExp(`<@!?${botUser.id}>`, "g"), "")
     .trim();
-  if (targetUser) {
-    issueText = issueText.replace(new RegExp(`<@!?${targetUser.id}>`, "g"), "").trim();
-  }
+  issueText = issueText.replace(new RegExp(`<@!?${targetUser.id}>`, "g"), "").trim();
   issueText = issueText.replace(/^is\b\s*/i, "").trim();
-
-  if (!issueText && !targetUser) {
-    await message.reply({
-      content: "🛡️ To report someone, use: `@Ivy @user is <issue>` (e.g. `@Ivy @user is spamming`)."
-    }).catch(() => null);
-    return true;
-  }
 
   const category = classifyReportIssue(issueText || "general");
   const logChannel = await findModLogChannel(message.guild);
