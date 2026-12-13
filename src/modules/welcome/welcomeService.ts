@@ -141,29 +141,21 @@ export async function handleMemberJoin(member: GuildMember): Promise<void> {
       }
     }
 
-    const welcomeLine = buildWelcomeLine(member, settings);
-
-    // 2. Send one-line welcome + wave sticker to configured welcome channel
-    if (settings.welcomeEnabled && settings.welcomeChannel) {
-      const channel = await member.guild.channels
-        .fetch(settings.welcomeChannel)
-        .catch(() => null);
-
-      if (channel && channel.isSendable()) {
-        await sendWelcomeWave(channel, member, welcomeLine);
+    // 2. Send one-line welcome + wave sticker directly in #general
+    if (settings.welcomeEnabled) {
+      const welcomeLine = buildWelcomeLine(member, settings);
+      let generalChannel = member.guild.channels.cache.find(
+        c => c.isTextBased() && c.name.toLowerCase().includes("general")
+      );
+      if (!generalChannel) {
+        const fetched = await member.guild.channels.fetch().catch(() => null);
+        generalChannel = fetched?.find(
+          c => c !== null && c.isTextBased() && c.name.toLowerCase().includes("general")
+        ) ?? undefined;
       }
-    }
-
-    // 3. Also send wave + sticker in #general if it's a different channel
-    const generalChannel = member.guild.channels.cache.find(
-      c => c.isTextBased() && c.name.toLowerCase().includes("general")
-    );
-    if (
-      generalChannel &&
-      generalChannel.isSendable() &&
-      generalChannel.id !== settings.welcomeChannel
-    ) {
-      await sendWelcomeWave(generalChannel, member, welcomeLine);
+      if (generalChannel && generalChannel.isSendable()) {
+        await sendWelcomeWave(generalChannel, member, welcomeLine);
+      }
     }
   } catch (error) {
     console.error(`Error in handleMemberJoin for ${member.id}:`, error);
