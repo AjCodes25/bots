@@ -190,6 +190,19 @@ export async function buildNightCheckinSummaryCard(
 }
 
 async function postNightCheckinToChannel(client: Client, dateKey: string): Promise<void> {
+  const taskUsers = await prisma.task.findMany({
+    distinct: ["userId"],
+    select: { userId: true }
+  });
+  const activeUserIds: string[] = [];
+  for (const tu of taskUsers) {
+    const tasks = await getTodayNightCheckinTasks(tu.userId);
+    if (tasks.length > 0) activeUserIds.push(tu.userId);
+  }
+  const mentionLine = activeUserIds.length > 0
+    ? activeUserIds.map(id => `<@${id}>`).join(" ")
+    : undefined;
+
   for (const guild of client.guilds.cache.values()) {
     if (lastSentDateByGuild.get(guild.id) === dateKey) continue;
 
@@ -200,7 +213,7 @@ async function postNightCheckinToChannel(client: Client, dateKey: string): Promi
 
     lastSentDateByGuild.set(guild.id, dateKey);
     const { embed, components } = buildNightCheckinAnnouncement();
-    await channel.send({ embeds: [embed], components }).catch(console.error);
+    await channel.send({ content: mentionLine, embeds: [embed], components }).catch(console.error);
   }
 }
 

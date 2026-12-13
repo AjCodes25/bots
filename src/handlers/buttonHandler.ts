@@ -690,7 +690,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
         return true;
       }
       const { embed, components } = await buildNightCheckinSummaryCard(userId, interaction.user.username);
-      await interaction.editReply({ embeds: [embed], components });
+      await interaction.editReply({ content: `<@${userId}>`, embeds: [embed], components });
       return true;
     }
 
