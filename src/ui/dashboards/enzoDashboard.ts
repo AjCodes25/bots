@@ -430,8 +430,8 @@ export async function buildEnzoDashboard(
     }
     row2.addComponents(
       new ButtonBuilder()
-        .setCustomId(`btn:enzo:pomo_25_5:${userId}`)
-        .setLabel("🍅 25m")
+        .setCustomId(`btn:enzo:board_refresh:${userId}`)
+        .setLabel("🔄 Refresh")
         .setStyle(ButtonStyle.Secondary)
     );
   }

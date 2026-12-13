@@ -109,6 +109,21 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     return true;
   }
 
+  if (customId.startsWith("btn:enzo:board_refresh:")) {
+    const ownerId = customId.split(":")[3];
+    if (ownerId && userId !== ownerId) {
+      await interaction.reply({
+        content: `🔒 **View-only!** Only <@${ownerId}> can refresh this board.`,
+        ephemeral: true
+      });
+      return true;
+    }
+    await interaction.deferUpdate();
+    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.editReply({ embeds: [embed], components, files });
+    return true;
+  }
+
   if (customId === "btn:jump:ivy") {
     const { embed, components } = await buildIvyDashboard(guildId, interaction.guild?.name ?? "Server");
     await interaction.update({ embeds: [embed], components });
