@@ -24,12 +24,34 @@ export interface StudySession {
 
 export const activeStudySessions = new Map<string, StudySession>();
 
-export function cancelStudySession(userId: string): boolean {
+export function cancelStudySession(userId: string, recordElapsed: boolean = false): boolean {
   const existing = activeStudySessions.get(userId);
   if (!existing) return false;
 
   clearTimeout(existing.timeoutHandle);
   activeStudySessions.delete(userId);
+
+  if (recordElapsed) {
+    const isBreak = existing.sessionType === "SHORT_BREAK" || existing.sessionType === "LONG_BREAK";
+    const elapsedMinutes = Math.floor((Date.now() - existing.startedAt.getTime()) / 60_000);
+    if (!isBreak && elapsedMinutes > 0) {
+      prisma.userProfile.upsert({
+        where: { userId },
+        create: {
+          userId,
+          totalFocusMinutes: elapsedMinutes,
+          dailyFocusMinutes: elapsedMinutes,
+          weeklyFocusMinutes: elapsedMinutes
+        },
+        update: {
+          totalFocusMinutes: { increment: elapsedMinutes },
+          dailyFocusMinutes: { increment: elapsedMinutes },
+          weeklyFocusMinutes: { increment: elapsedMinutes }
+        }
+      }).catch(console.error);
+    }
+  }
+
   return true;
 }
 

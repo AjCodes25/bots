@@ -8,27 +8,71 @@ const lastSentWeekByGuild = new Map<string, string>();
 export async function buildWeeklyFocusLeaderboardEmbed(guildName: string): Promise<EmbedBuilder> {
   const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-  const profiles = await prisma.userProfile.findMany({
-    where: { weeklyFocusMinutes: { gt: 0 } },
-    orderBy: { weeklyFocusMinutes: "desc" },
-    take: 10
-  });
-
-  const rows: string[] = [];
-  for (let i = 0; i < profiles.length; i++) {
-    const p = profiles[i]!;
-    const completedCount = await prisma.task.count({
+  const [profiles, weeklyTimerSessions, weeklyCompletedTasks] = await Promise.all([
+    prisma.userProfile.findMany({
+      select: { userId: true, weeklyFocusMinutes: true }
+    }),
+    prisma.timerSession.findMany({
       where: {
-        userId: p.userId,
+        status: "COMPLETED",
+        endedAt: { gte: oneWeekAgo }
+      },
+      select: { userId: true, accumulatedSeconds: true }
+    }),
+    prisma.task.groupBy({
+      by: ["userId"],
+      where: {
         status: "COMPLETED",
         completedAt: { gte: oneWeekAgo }
-      }
-    });
+      },
+      _count: { id: true }
+    })
+  ]);
 
-    const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `**#${i + 1}**`;
-    const timeFormatted = formatDuration(p.weeklyFocusMinutes * 60);
-    rows.push(`${medal} <@${p.userId}> — ⏱️ \`${timeFormatted}\` • ✅ \`${completedCount}\` tasks`);
+  const userStats = new Map<string, { focusSeconds: number; completedTasks: number }>();
+
+  const ensure = (uid: string) => {
+    let entry = userStats.get(uid);
+    if (!entry) {
+      entry = { focusSeconds: 0, completedTasks: 0 };
+      userStats.set(uid, entry);
+    }
+    return entry;
+  };
+
+  for (const p of profiles) {
+    if (p.weeklyFocusMinutes > 0) {
+      ensure(p.userId).focusSeconds = Math.max(ensure(p.userId).focusSeconds, p.weeklyFocusMinutes * 60);
+    }
   }
+
+  const sessionSecsByUser = new Map<string, number>();
+  for (const s of weeklyTimerSessions) {
+    sessionSecsByUser.set(s.userId, (sessionSecsByUser.get(s.userId) ?? 0) + s.accumulatedSeconds);
+  }
+  for (const [uid, secs] of sessionSecsByUser.entries()) {
+    if (secs > 0) {
+      const entry = ensure(uid);
+      entry.focusSeconds = Math.max(entry.focusSeconds, secs);
+    }
+  }
+
+  for (const t of weeklyCompletedTasks) {
+    if (t._count.id > 0) {
+      ensure(t.userId).completedTasks = t._count.id;
+    }
+  }
+
+  const ranked = Array.from(userStats.entries())
+    .filter(([, v]) => v.focusSeconds > 0 || v.completedTasks > 0)
+    .sort((a, b) => b[1].focusSeconds - a[1].focusSeconds || b[1].completedTasks - a[1].completedTasks)
+    .slice(0, 10);
+
+  const rows = ranked.map(([uid, v], i) => {
+    const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `**#${i + 1}**`;
+    const timeFormatted = v.focusSeconds > 0 ? formatDuration(v.focusSeconds) : "0s";
+    return `${medal} <@${uid}> — ⏱️ \`${timeFormatted}\` • ✅ \`${v.completedTasks}\` tasks`;
+  });
 
   const embed = new EmbedBuilder()
     .setColor(COZY_PURPLE)
