@@ -24,7 +24,7 @@ import {
   createModActionModal
 } from "../ui/modals/allModals.js";
 import { buildEnzoDashboard, upsertPublicTaskBoard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions, pendingPomodoroLabels } from "../ui/dashboards/enzoDashboard.js";
-import { buildPersonalNightCheckinCard, buildNightCheckinSummaryCard } from "../modules/checkins/nightCheckinScheduler.js";
+import { buildPersonalNightCheckinCard, buildNightCheckinSummaryCard, upsertPublicNightCheckinSummary } from "../modules/checkins/nightCheckinScheduler.js";
 import { getTodayNightCheckinTasks, saveNightCheckin } from "../modules/checkins/checkinService.js";
 import { recordDailyTaskActivity } from "../modules/users/userService.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
@@ -727,10 +727,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       });
       await recordDailyTaskActivity(userId);
 
-      const { embed, components } = await buildNightCheckinSummaryCard(userId, interaction.user.username);
-
       await interaction.editReply({
-        content: "✅ Night Check-In submitted!",
+        content: "✅ Night Check-In updated!",
         embeds: [],
         components: [],
         files: []
@@ -762,27 +760,13 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
         }
       }
 
-      const todayKey = `${userId}:${new Date().toISOString().slice(0, 10)}`;
-      const existingRef = nightSummaryMessageIds.get(todayKey);
-      let updatedExisting = false;
-
-      if (existingRef && targetChannel && targetChannel.id === existingRef.channelId) {
-        const oldMsg = await targetChannel.messages.fetch(existingRef.messageId).catch(() => null);
-        if (oldMsg) {
-          await oldMsg.edit({ content: `<@${userId}>`, embeds: [embed], components }).catch(() => null);
-          updatedExisting = true;
-        }
-      }
-
-      if (!updatedExisting && targetChannel?.isSendable()) {
-        const sent = await targetChannel.send({
-          content: `<@${userId}>`,
-          embeds: [embed],
-          components
-        }).catch(() => null);
-        if (sent) {
-          nightSummaryMessageIds.set(todayKey, { channelId: sent.channelId, messageId: sent.id });
-        }
+      if (targetChannel?.isSendable()) {
+        await upsertPublicNightCheckinSummary(
+          targetChannel,
+          userId,
+          interaction.user.username,
+          interaction.client.user?.id
+        );
       }
       return true;
     }

@@ -9,6 +9,7 @@ import {
   StringSelectMenuOptionBuilder,
   AttachmentBuilder,
   type Client,
+  type Message,
   type MessageActionRowComponentBuilder
 } from "discord.js";
 import { getTodayNightCheckinTasks } from "./checkinService.js";
@@ -189,19 +190,86 @@ export async function buildNightCheckinSummaryCard(
   return { embed, components: [row] };
 }
 
+const publicNightSummaryMessages = new Map<string, string>();
+
+function messageBelongsToUserNightCheckin(msg: Message, userId: string, botUserId?: string): boolean {
+  if (botUserId && msg.author.id !== botUserId) return false;
+  for (const row of msg.components) {
+    if (!("components" in row)) continue;
+    for (const comp of row.components) {
+      if ("customId" in comp && comp.customId === `btn:enzo:night_update:${userId}`) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Ensures each user has one public Night Check-In summary message in #night-check-in,
+ * editing their existing message in-place when they update/submit.
+ */
+export async function upsertPublicNightCheckinSummary(
+  channel: {
+    id: string;
+    isSendable: () => boolean;
+    messages?: { fetch: (options: any) => Promise<any> };
+    send: (options: any) => Promise<Message>;
+  },
+  userId: string,
+  username: string,
+  botUserId?: string
+): Promise<Message | null> {
+  if (!channel.isSendable()) return null;
+
+  const { embed, components } = await buildNightCheckinSummaryCard(userId, username);
+  const payload = { content: `<@${userId}>`, embeds: [embed], components };
+  const key = `${channel.id}:${userId}`;
+
+  const cachedMsgId = publicNightSummaryMessages.get(key);
+  if (cachedMsgId && channel.messages) {
+    const cachedMsg = (await channel.messages.fetch(cachedMsgId).catch(() => null)) as Message | null;
+    if (cachedMsg) {
+      const edited = await cachedMsg.edit(payload).catch(() => null);
+      if (edited) return edited;
+    }
+  }
+
+  if (channel.messages) {
+    const recent = await channel.messages.fetch({ limit: 50 }).catch(() => null);
+    if (recent && typeof recent.find === "function") {
+      const existing = recent.find((m: Message) => messageBelongsToUserNightCheckin(m, userId, botUserId)) as
+        | Message
+        | undefined;
+      if (existing) {
+        publicNightSummaryMessages.set(key, existing.id);
+        const edited = await existing.edit(payload).catch(() => null);
+        if (edited) return edited;
+      }
+    }
+  }
+
+  const sent = await channel.send(payload).catch(() => null);
+  if (sent) {
+    publicNightSummaryMessages.set(key, sent.id);
+  }
+  return sent;
+}
+
 async function postNightCheckinToChannel(client: Client, dateKey: string): Promise<void> {
   const taskUsers = await prisma.task.findMany({
     distinct: ["userId"],
     select: { userId: true }
   });
-  const activeUserIds: string[] = [];
+
+  const activeUsers: Array<{ userId: string; username: string }> = [];
   for (const tu of taskUsers) {
     const tasks = await getTodayNightCheckinTasks(tu.userId);
-    if (tasks.length > 0) activeUserIds.push(tu.userId);
+    if (tasks.length === 0) continue;
+    const user = await client.users.fetch(tu.userId).catch(() => null);
+    if (!user || user.bot) continue;
+    activeUsers.push({ userId: tu.userId, username: user.username });
   }
-  const mentionLine = activeUserIds.length > 0
-    ? activeUserIds.map(id => `<@${id}>`).join(" ")
-    : undefined;
 
   for (const guild of client.guilds.cache.values()) {
     if (lastSentDateByGuild.get(guild.id) === dateKey) continue;
@@ -212,8 +280,21 @@ async function postNightCheckinToChannel(client: Client, dateKey: string): Promi
     if (!channel || !channel.isSendable()) continue;
 
     lastSentDateByGuild.set(guild.id, dateKey);
-    const { embed, components } = buildNightCheckinAnnouncement();
-    await channel.send({ content: mentionLine, embeds: [embed], components }).catch(console.error);
+
+    for (const u of activeUsers) {
+      const isMember =
+        guild.members.cache.has(u.userId) ||
+        (await guild.members.fetch(u.userId).then(() => true).catch(() => false));
+      if (!isMember) continue;
+
+      const { embed, components } = await buildNightCheckinSummaryCard(u.userId, u.username);
+      const sent = await channel
+        .send({ content: `<@${u.userId}>`, embeds: [embed], components })
+        .catch(() => null);
+      if (sent) {
+        publicNightSummaryMessages.set(`${channel.id}:${u.userId}`, sent.id);
+      }
+    }
   }
 }
 
