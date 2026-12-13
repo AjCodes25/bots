@@ -722,20 +722,46 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
         files: []
       });
 
+      let targetChannel =
+        interaction.channel?.isSendable() && !interaction.channel.isDMBased()
+          ? interaction.channel
+          : null;
+
+      if (
+        !targetChannel ||
+        !("name" in targetChannel) ||
+        typeof targetChannel.name !== "string" ||
+        !targetChannel.name.toLowerCase().includes("night-check-in")
+      ) {
+        for (const guild of interaction.client.guilds.cache.values()) {
+          const isMember =
+            guild.members.cache.has(userId) ||
+            (await guild.members.fetch(userId).then(() => true).catch(() => false));
+          if (!isMember) continue;
+          const ch = guild.channels.cache.find(
+            c => c.isTextBased() && c.name.toLowerCase().includes("night-check-in")
+          );
+          if (ch && ch.isSendable()) {
+            targetChannel = ch;
+            break;
+          }
+        }
+      }
+
       const todayKey = `${userId}:${new Date().toISOString().slice(0, 10)}`;
       const existingRef = nightSummaryMessageIds.get(todayKey);
       let updatedExisting = false;
 
-      if (existingRef && interaction.channel?.id === existingRef.channelId) {
-        const oldMsg = await interaction.channel.messages.fetch(existingRef.messageId).catch(() => null);
+      if (existingRef && targetChannel && targetChannel.id === existingRef.channelId) {
+        const oldMsg = await targetChannel.messages.fetch(existingRef.messageId).catch(() => null);
         if (oldMsg) {
           await oldMsg.edit({ content: `<@${userId}>`, embeds: [embed], components }).catch(() => null);
           updatedExisting = true;
         }
       }
 
-      if (!updatedExisting && interaction.channel?.isSendable()) {
-        const sent = await interaction.channel.send({
+      if (!updatedExisting && targetChannel?.isSendable()) {
+        const sent = await targetChannel.send({
           content: `<@${userId}>`,
           embeds: [embed],
           components
