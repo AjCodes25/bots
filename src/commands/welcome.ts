@@ -10,6 +10,7 @@ import type { BotCommand } from "../types/command.js";
 import { getGuildSettings, updateGuildSettings } from "../services/guildService.js";
 import {
   buildWelcomeEmbed,
+  getWelcomeFiles,
   parseHexColor
 } from "../modules/welcome/welcomeService.js";
 import { THEME } from "../utils/theme.js";
@@ -225,6 +226,7 @@ export const welcomeCommand: BotCommand = {
       await interaction.reply({
         content: "🧪 **Live Welcome Card Preview:**",
         embeds: [previewEmbed],
+        files: getWelcomeFiles(),
         ephemeral: true
       });
       return;

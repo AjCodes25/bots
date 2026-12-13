@@ -38,7 +38,7 @@ import {
 import { getUserTasks, completeTask, deleteTask, createTask, editTask } from "../modules/tasks/taskService.js";
 import { startStudySession, cancelStudySession } from "../modules/study/studyService.js";
 import { getGuildSettings, updateGuildSettings } from "../services/guildService.js";
-import { buildWelcomeEmbed } from "../modules/welcome/welcomeService.js";
+import { buildWelcomeEmbed, getWelcomeFiles } from "../modules/welcome/welcomeService.js";
 import { activeGuildPlayers, playNextTrack, stopMusic } from "../bots/jax/modules/musicService.js";
 import { prisma } from "../database/prisma.js";
 import { THEME } from "../utils/theme.js";
@@ -792,6 +792,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       await interaction.reply({
         content: "🧪 **Live Welcome Embed Preview:**",
         embeds: [embed],
+        files: getWelcomeFiles(),
         ephemeral: true
       });
       return true;

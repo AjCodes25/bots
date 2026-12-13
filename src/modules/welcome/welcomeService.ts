@@ -1,5 +1,8 @@
+import fs from "fs";
+import path from "path";
 import {
   EmbedBuilder,
+  AttachmentBuilder,
   type GuildMember,
   type PartialGuildMember
 } from "discord.js";
@@ -30,64 +33,32 @@ export function parseHexColor(colorStr: string | null | undefined): number {
   return isNaN(num) ? THEME.PRIMARY : num;
 }
 
+export function getWelcomeFiles(): AttachmentBuilder[] {
+  const bannerPath = path.join(process.cwd(), "assets", "images", "ivy_welcome_banner.png");
+  return fs.existsSync(bannerPath)
+    ? [new AttachmentBuilder(bannerPath, { name: "ivy_welcome_banner.png" })]
+    : [];
+}
+
 export function buildWelcomeEmbed(
   member: GuildMember,
   settings: GuildSettings
 ): EmbedBuilder {
-  const defaultDesc = `**Welcome to Bizzies, <@${member.id}>!**
-We're glad to have you here.
-
-Bizzies is a space for people who want to think differently, build better habits, work towards meaningful goals and stay accountable.
-
-**Here's where to get started:**
-• Read the rules in #rules.
-• Introduce yourself in #introductions using the pinned introduction template.
-• Use #general to connect and chat with other members.
-• Share your daily tasks in #to-dos.
-• Check in on your progress in #night-check-in.
-• Plan your week in #weekly-goals.
-• Set your bigger goals in #12-week-year-goals.
-
-Take your time to explore the community and get comfortable.
-One step at a time. Let's grow together!`;
-
+  const defaultDesc = `👋 Welcome to **${member.guild.name}**, <@${member.id}>! Glad you're here ✨`;
   const desc = settings.welcomeMessage
     ? formatTemplate(settings.welcomeMessage, member)
     : defaultDesc;
 
-  const color = parseHexColor(settings.welcomeEmbedColor);
+  const color = settings.welcomeEmbedColor ? parseHexColor(settings.welcomeEmbedColor) : 0x8B5CF6;
 
   const embed = new EmbedBuilder()
     .setColor(color)
-    .setAuthor({
-      name: `Welcome to ${member.guild.name}!`,
-      iconURL: member.guild.iconURL() ?? member.user.displayAvatarURL()
-    })
-    .setTitle(`👋 A new member has arrived!`)
-    .setDescription(`>>> ${desc}`)
-    .setThumbnail(member.user.displayAvatarURL({ size: 256 }))
-    .addFields(
-      {
-        name: "👤 Member",
-        value: `${member} (\`${member.user.username}\`)`,
-        inline: true
-      },
-      {
-        name: "👥 Member #",
-        value: `\`#${member.guild.memberCount}\``,
-        inline: true
-      },
-      {
-        name: "🗓️ Account Age",
-        value: `<t:${Math.floor(member.user.createdTimestamp / 1000)}:R>`,
-        inline: true
-      }
-    )
-    .setFooter({
-      text: `${member.guild.name} • Member joined`,
-      iconURL: member.guild.iconURL() ?? undefined
-    })
-    .setTimestamp();
+    .setDescription(desc);
+
+  const bannerPath = path.join(process.cwd(), "assets", "images", "ivy_welcome_banner.png");
+  if (fs.existsSync(bannerPath)) {
+    embed.setImage("attachment://ivy_welcome_banner.png");
+  }
 
   return embed;
 }
@@ -157,9 +128,29 @@ export async function handleMemberJoin(member: GuildMember): Promise<void> {
 
       if (channel && channel.isSendable()) {
         const embed = buildWelcomeEmbed(member, settings);
-        await channel.send({ embeds: [embed] }).catch((err: unknown) => {
+        await channel.send({ embeds: [embed], files: getWelcomeFiles() }).catch((err: unknown) => {
           console.error(`Failed to send welcome message in ${channel.id}:`, err);
         });
+      }
+    }
+
+    // 3. Instantly send a wave in #general
+    const generalChannel = member.guild.channels.cache.find(
+      c => c.isTextBased() && c.name.toLowerCase().includes("general")
+    );
+    if (generalChannel && generalChannel.isSendable()) {
+      const waveSticker = member.guild.stickers.cache.find(
+        s => s.name.toLowerCase().includes("wave")
+      );
+      if (waveSticker) {
+        await generalChannel.send({
+          content: `👋 Say hi to <@${member.id}>!`,
+          stickers: [waveSticker.id]
+        }).catch(() => null);
+      } else {
+        await generalChannel.send({
+          content: `👋 Welcome <@${member.id}>! Everyone wave hello!`
+        }).catch(() => null);
       }
     }
   } catch (error) {
