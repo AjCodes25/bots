@@ -2,6 +2,7 @@ import { Client, Events, type Message } from "discord.js";
 import { processMessageForSpam } from "../modules/antispam/antiSpamService.js";
 import { enforceTemplateOnMessage } from "../bots/ivy/modules/templateEnforcer.js";
 import { handleIvyDirectMessage, handleIvyMentionReport } from "../bots/ivy/modules/reportService.js";
+import { handleIvyGeneralChat } from "../bots/ivy/modules/chatAndIcebreakerService.js";
 
 const HIGH_COMPLETION_REACTIONS = ["👏", "♥️", "✅"];
 const LEADERBOARD_REACTIONS = ["🏆", "👏", "♥️", "✅"];
@@ -48,9 +49,10 @@ export function registerMessageCreateEvent(client: Client) {
         }
       }
 
-      // 0. Handle Ivy DM complaints/feedback & @Ivy @user reports
+      // 0. Handle Ivy DM complaints/feedback, @Ivy @user reports, and #general chat
       if (await handleIvyDirectMessage(message)) return;
       if (await handleIvyMentionReport(message)) return;
+      if (await handleIvyGeneralChat(message)) return;
 
       // 1. Check template enforcement in designated channels
       const violatedTemplate = await enforceTemplateOnMessage(message);

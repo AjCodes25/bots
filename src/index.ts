@@ -13,6 +13,7 @@ import { initDeadlineScheduler } from "./modules/tasks/deadlineScheduler.js";
 import { initNightCheckinScheduler } from "./modules/checkins/nightCheckinScheduler.js";
 import { initWeeklyLeaderboardScheduler } from "./modules/community/weeklyLeaderboardScheduler.js";
 import { checkDailyBirthdays } from "./bots/ivy/modules/birthdayService.js";
+import { initIvyIcebreakerScheduler } from "./bots/ivy/modules/chatAndIcebreakerService.js";
 
 // Tokens
 const enzoToken = process.env.ENZO_TOKEN || process.env.DISCORD_TOKEN;
@@ -113,6 +114,7 @@ async function startBot() {
         await ivyClient.login(ivyToken);
         console.log(`🛡️ Bot 02 (Ivy - Moderation & Community): ONLINE [${ivyClient.user?.tag}]`);
         anyOnline = true;
+        initIvyIcebreakerScheduler(ivyClient);
       } catch (err: any) {
         console.error(`❌ Bot 02 (Ivy) Failed to login: ${err.message}. Please check IVY_TOKEN in .env!`);
       }
