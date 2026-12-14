@@ -229,14 +229,16 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       files: []
     });
 
+    let posted = null;
     if (interaction.channel?.isSendable()) {
-      await upsertPublicTaskBoard(
+      posted = await upsertPublicTaskBoard(
         interaction.channel,
         userId,
         interaction.user.username,
         interaction.client.user?.id
       );
-    } else {
+    }
+    if (!posted) {
       const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
       await interaction.followUp({
         embeds: [embed],

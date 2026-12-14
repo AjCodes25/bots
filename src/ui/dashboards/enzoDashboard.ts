@@ -515,8 +515,13 @@ export async function upsertPublicTaskBoard(
     }
   }
 
-  const sent = await channel.send(payload);
-  publicTaskBoardMessages.set(key, sent.id);
+  const sent = await channel.send(payload).catch((err: unknown) => {
+    console.error("upsertPublicTaskBoard send error:", err);
+    return null;
+  });
+  if (sent) {
+    publicTaskBoardMessages.set(key, sent.id);
+  }
   return sent;
 }
 
