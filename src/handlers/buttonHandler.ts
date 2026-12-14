@@ -109,15 +109,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     return true;
   }
 
-  if (customId.startsWith("btn:enzo:board_refresh:")) {
-    const ownerId = customId.split(":")[3];
-    if (ownerId && userId !== ownerId) {
-      await interaction.reply({
-        content: `🔒 **View-only!** Only <@${ownerId}> can refresh this board.`,
-        ephemeral: true
-      });
-      return true;
-    }
+  if (customId === "btn:enzo:board_refresh") {
     await interaction.deferUpdate();
     const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
     await interaction.editReply({ embeds: [embed], components, files });
