@@ -11,64 +11,34 @@ const lastIcebreakerAt = new Map<string, number>();
 const lastIcebreakerMsgId = new Map<string, string>();
 const recentIcebreakerIndices = new Map<string, number[]>();
 const userChatCooldowns = new Map<string, number>();
-let cachedGroqModel: string | null = null;
 
-interface IcebreakerPrompt {
-  text: string;
-  reactions?: string[];
-}
-
-const ICEBREAKERS: IcebreakerPrompt[] = [
-  {
-    text: "☕ **Quick vibe check!** Coffee, tea, or pure willpower right now?",
-    reactions: ["☕", "🍵", "⚡"]
-  },
-  {
-    text: "🌅 **This or That:** Early bird morning grind or night owl late-night focus?",
-    reactions: ["🌅", "🦉"]
-  },
-  {
-    text: "🎧 **Study soundtrack check:** Lo-fi / ambient beats or total silence?",
-    reactions: ["🎧", "🤫"]
-  },
-  {
-    text: "🎯 What's **one small win** you want to knock out before today ends?"
-  },
-  {
-    text: "🔋 How's everyone's energy level today?\n🟢 Locked in  |  🟡 Getting there  |  🔴 Need a break",
-    reactions: ["🟢", "🟡", "🔴"]
-  },
-  {
-    text: "📚 What are you working on or learning right now? Drop it below so we can hype you up!"
-  },
-  {
-    text: "⏳ **Pomodoro style check:** Classic 25/5 sprints or 50/10 deep focus blocks?",
-    reactions: ["🍅", "📚"]
-  },
-  {
-    text: "📱 Honest check: has your phone stolen your focus today, or are you winning the battle?",
-    reactions: ["🏆", "😅"]
-  },
-  {
-    text: "💧 **Hydration + posture check!** Take a sip of water and unclench your shoulders — what's next on your list?"
-  },
-  {
-    text: "✨ If you could instantly master one skill this month, what would it be?"
-  },
-  {
-    text: "🎶 Drop a song or playlist that always gets you into focus mode!"
-  },
-  {
-    text: "🌙 What's something good that happened to you this week, big or small?"
-  }
+const ICEBREAKERS: string[] = [
+  "heyy everyone, what's up?",
+  "wassup guyss!!",
+  "not me checking here again 😭",
+  "yoo, how's everyone's day going?",
+  "anyone alive here? 👀",
+  "what's the vibe today?",
+  "what are you guys upto rn?",
+  "how's life treating you lately?",
+  "anyone got plans for today?",
+  "what's everyone listening to these days?",
+  "what did you guys do today?",
+  "how's the week going so far?",
+  "okayy, what's the gossip?",
+  "what's everyone watching lately?",
+  "anybody got something interesting to share?",
+  "hope we're all surviving the week lmao",
+  "y'all been quiet lately 😭",
+  "somebody tell me something interesting!"
 ];
 
-const FALLBACK_CHAT_REPLIES = [
-  "Hey {user}! How's your day going so far? Working on anything fun today?",
-  "Yo {user}! ✨ How's the focus energy looking right now?",
-  "Hey {user}! Glad to see you around — what's on your plate today?",
-  "Hi {user}! 💜 Remember to pace yourself and celebrate small wins today!",
-  "Hey {user}! If you need a quick reset, grab some water and tackle just the next 15 minutes!"
+const CASUAL_REPLIES = [
+  "heyy {user}! how's your day going?",
+  "yoo {user}!! what are you up to rn?",
+  "hey {user} 👀 what's the vibe today?",
+  "hii {user}! hope your week's going well ✨",
+  "hey {user}! anything interesting happening today?"
 ];
 
 function isGeneralChannel(channel: Message["channel"]): boolean {
@@ -86,141 +56,6 @@ function getLocalHour(timezone: string): number {
   } catch {
     return new Date().getHours();
   }
-}
-
-async function generateAiReply(userName: string, userMessage: string, contextMessages: string[]): Promise<string | null> {
-  const systemPrompt =
-    "You are Ivy, a warm, witty, friendly community host in the Bizzies Discord server (a study/productivity & self-growth community). " +
-    "Keep replies casual, natural, and concise (1-2 short sentences max). Encourage conversation naturally without sounding robotic or preachy.";
-
-  const recentContext = contextMessages.length
-    ? `Recent #general chat:\n${contextMessages.join("\n")}\n\n`
-    : "";
-  const prompt = `${recentContext}${userName} said to you: "${userMessage}"`;
-
-  // 1. Gemini API
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (geminiKey) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: { maxOutputTokens: 120, temperature: 0.8 }
-          })
-        }
-      );
-      if (res.ok) {
-        const data: any = await res.json();
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (text) return text.slice(0, 400);
-      } else {
-        console.error(`Ivy Gemini API error ${res.status}:`, await res.text().catch(() => ""));
-      }
-    } catch (err) {
-      console.error("Ivy Gemini API request failed:", err);
-    }
-  }
-
-  // 2. Groq API (OpenAI-compatible)
-  const groqKey = process.env.GROQ_API_KEY?.trim();
-  if (groqKey) {
-    const callGroq = async (model: string) =>
-      fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${groqKey}`
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: prompt }
-          ],
-          max_tokens: 120,
-          temperature: 0.8
-        })
-      });
-
-    try {
-      let modelToUse = cachedGroqModel || "llama-3.1-8b-instant";
-      let res = await callGroq(modelToUse);
-
-      // If the model isn't available on this Groq key, query /models once and pick an available chat model
-      if (res.status === 404 || res.status === 400) {
-        const modelsRes = await fetch("https://api.groq.com/openai/v1/models", {
-          headers: { Authorization: `Bearer ${groqKey}` }
-        }).catch(() => null);
-        if (modelsRes?.ok) {
-          const modelsJson: any = await modelsRes.json();
-          const ids: string[] = (modelsJson?.data ?? []).map((m: any) => m.id).filter(Boolean);
-          const preferred = [
-            "llama-3.3-70b-versatile",
-            "llama-3.1-8b-instant",
-            "openai/gpt-oss-20b",
-            "openai/gpt-oss-120b",
-            "gemma2-9b-it",
-            "mixtral-8x7b-32768"
-          ];
-          const picked =
-            preferred.find(p => ids.includes(p)) ??
-            ids.find(id => !id.includes("whisper") && !id.includes("guard") && !id.includes("tts"));
-          if (picked && picked !== modelToUse) {
-            modelToUse = picked;
-            res = await callGroq(modelToUse);
-          }
-        }
-      }
-
-      if (res.ok) {
-        cachedGroqModel = modelToUse;
-        const data: any = await res.json();
-        const text = data?.choices?.[0]?.message?.content?.trim();
-        if (text) return text.slice(0, 400);
-      } else {
-        console.error(`Ivy Groq API error ${res.status} (${modelToUse}):`, await res.text().catch(() => ""));
-      }
-    } catch (err) {
-      console.error("Ivy Groq API request failed:", err);
-    }
-  }
-
-  // 3. OpenAI API
-  const openAiKey = process.env.OPENAI_API_KEY?.trim();
-  if (openAiKey) {
-    try {
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${openAiKey}`
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: prompt }
-          ],
-          max_tokens: 120,
-          temperature: 0.8
-        })
-      });
-      if (res.ok) {
-        const data: any = await res.json();
-        const text = data?.choices?.[0]?.message?.content?.trim();
-        if (text) return text.slice(0, 400);
-      }
-    } catch {
-      // Fall through
-    }
-  }
-
-  return null;
 }
 
 export async function handleIvyGeneralChat(message: Message): Promise<boolean> {
@@ -250,41 +85,20 @@ export async function handleIvyGeneralChat(message: Message): Promise<boolean> {
   if (now - prevCooldown < USER_REPLY_COOLDOWN_MS) return true;
   userChatCooldowns.set(message.author.id, now);
 
-  const cleanedText = message.content.replace(new RegExp(`<@!?${botId}>`, "g"), "").trim();
-
-  if ("sendTyping" in message.channel) {
-    await message.channel.sendTyping().catch(() => null);
-  }
-
-  // Gather a few recent messages for context if an AI key is configured
-  const recentMsgs = await message.channel.messages.fetch({ limit: 6 }).catch(() => null);
-  const contextLines = recentMsgs
-    ? Array.from(recentMsgs.values())
-        .reverse()
-        .filter(m => m.id !== message.id && m.content.trim().length > 0)
-        .map(m => `${m.author.displayName}: ${m.content.slice(0, 120)}`)
-    : [];
-
-  const aiReply = await generateAiReply(
-    message.member?.displayName ?? message.author.username,
-    cleanedText || "Hey Ivy!",
-    contextLines
-  );
-
-  const fallback = FALLBACK_CHAT_REPLIES[Math.floor(Math.random() * FALLBACK_CHAT_REPLIES.length)]!.replace(
+  const reply = CASUAL_REPLIES[Math.floor(Math.random() * CASUAL_REPLIES.length)]!.replace(
     "{user}",
     `<@${message.author.id}>`
   );
 
   await message.reply({
-    content: aiReply ?? fallback,
+    content: reply,
     allowedMentions: { repliedUser: true }
   }).catch(() => null);
 
   return true;
 }
 
-function pickNextIcebreaker(guildId: string): IcebreakerPrompt {
+function pickNextIcebreaker(guildId: string): string {
   const recent = recentIcebreakerIndices.get(guildId) ?? [];
   const available = ICEBREAKERS.map((_, i) => i).filter(i => !recent.includes(i));
   const pool = available.length > 0 ? available : ICEBREAKERS.map((_, i) => i);
@@ -338,15 +152,10 @@ async function runIcebreakerCheck(client: Client): Promise<void> {
       if (now - lastActivity < QUIET_THRESHOLD_MS) continue;
 
       const prompt = pickNextIcebreaker(guild.id);
-      const sent = await generalChannel.send({ content: prompt.text }).catch(() => null);
+      const sent = await generalChannel.send({ content: prompt }).catch(() => null);
       if (sent) {
         lastIcebreakerAt.set(guild.id, now);
         lastIcebreakerMsgId.set(guild.id, sent.id);
-        if (prompt.reactions) {
-          for (const emoji of prompt.reactions) {
-            await sent.react(emoji).catch(() => null);
-          }
-        }
       }
     } catch (err) {
       console.error(`Error in Ivy icebreaker check for guild ${guild.id}:`, err);
@@ -355,7 +164,6 @@ async function runIcebreakerCheck(client: Client): Promise<void> {
 }
 
 export function initIvyIcebreakerScheduler(client: Client): void {
-  // Seed timestamps shortly after startup, then check every 15 minutes
   setTimeout(() => {
     runIcebreakerCheck(client).catch(console.error);
   }, 60 * 1000);
@@ -364,12 +172,5 @@ export function initIvyIcebreakerScheduler(client: Client): void {
     runIcebreakerCheck(client).catch(console.error);
   }, CHECK_INTERVAL_MS);
 
-  const activeProvider = process.env.GEMINI_API_KEY?.trim()
-    ? "Gemini"
-    : process.env.GROQ_API_KEY?.trim()
-      ? "Groq"
-      : process.env.OPENAI_API_KEY?.trim()
-        ? "OpenAI"
-        : "None (fallback replies)";
-  console.log(`💬 Ivy #general chat & icebreaker scheduler initialized (AI: ${activeProvider}).`);
+  console.log("💬 Ivy #general icebreaker scheduler initialized.");
 }

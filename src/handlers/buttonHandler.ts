@@ -815,6 +815,25 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       return true;
     }
 
+    if (customId.startsWith("btn:ivy:report_kick:")) {
+      const targetId = customId.replace("btn:ivy:report_kick:", "");
+      const member = await interaction.guild?.members.fetch(targetId).catch(() => null);
+      if (!member) {
+        await interaction.reply({ content: "⚠️ Member not found in server.", ephemeral: true });
+        return true;
+      }
+      if (!member.kickable) {
+        await interaction.reply({ content: "⚠️ Cannot kick this member (missing permissions or role hierarchy).", ephemeral: true });
+        return true;
+      }
+      await member.kick(`Kicked via Ivy report by ${interaction.user.tag}`).catch(() => null);
+      await interaction.update({
+        content: `👢 <@${targetId}> was kicked by <@${userId}>.`,
+        components: []
+      });
+      return true;
+    }
+
     if (customId.startsWith("btn:ivy:report_ban:")) {
       const targetId = customId.replace("btn:ivy:report_ban:", "");
       const member = await interaction.guild?.members.fetch(targetId).catch(() => null);

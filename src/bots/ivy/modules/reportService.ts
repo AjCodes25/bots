@@ -27,13 +27,59 @@ function classifyReportIssue(text: string): string {
 async function findModLogChannel(guild: Guild): Promise<TextChannel | null> {
   const settings = await getGuildSettings(guild.id);
   if (settings.logChannelId) {
-    const ch = guild.channels.cache.get(settings.logChannelId);
+    const ch =
+      guild.channels.cache.get(settings.logChannelId) ??
+      (await guild.channels.fetch(settings.logChannelId).catch(() => null));
     if (ch && ch.isTextBased()) return ch as TextChannel;
   }
-  const fallback = guild.channels.cache.find(
-    c => c.isTextBased() && (c.name === "mod-logs" || c.name === "mod-log" || c.name === "logs")
-  );
+  const matchLogChannel = (c: any) =>
+    c &&
+    c.isTextBased() &&
+    typeof c.name === "string" &&
+    (c.name.toLowerCase().includes("mod-log") || c.name.toLowerCase() === "logs");
+
+  const cached = guild.channels.cache.find(matchLogChannel);
+  if (cached && cached.isTextBased()) return cached as TextChannel;
+
+  const fetched = await guild.channels.fetch().catch(() => null);
+  const fallback = fetched?.find(c => c !== null && matchLogChannel(c));
   return fallback && fallback.isTextBased() ? (fallback as TextChannel) : null;
+}
+
+function buildReportActionRow(targetUserId?: string): ActionRowBuilder<ButtonBuilder> {
+  const row = new ActionRowBuilder<ButtonBuilder>();
+  if (targetUserId) {
+    row.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`btn:ivy:report_warn:${targetUserId}`)
+        .setLabel("Send Warning")
+        .setEmoji("⚠️")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`btn:ivy:report_kick:${targetUserId}`)
+        .setLabel("Kick")
+        .setEmoji("👢")
+        .setStyle(ButtonStyle.Danger),
+      new ButtonBuilder()
+        .setCustomId(`btn:ivy:report_timeout:${targetUserId}`)
+        .setLabel("Timeout 10m")
+        .setEmoji("🔇")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`btn:ivy:report_ban:${targetUserId}`)
+        .setLabel("Ban")
+        .setEmoji("🔨")
+        .setStyle(ButtonStyle.Danger)
+    );
+  }
+  row.addComponents(
+    new ButtonBuilder()
+      .setCustomId("btn:ivy:report_dismiss")
+      .setLabel("Dismiss")
+      .setEmoji("✅")
+      .setStyle(ButtonStyle.Success)
+  );
+  return row;
 }
 
 export async function handleIvyDirectMessage(message: Message): Promise<boolean> {
@@ -92,16 +138,25 @@ export async function handleIvyMentionReport(message: Message): Promise<boolean>
     }
   }
 
-  // Only treat as a report when another @user is mentioned or replying to a user's message
+  const hasComplaintKeyword = /\bcomplaint\b/i.test(message.content);
+
+  // Only treat as a report when another @user is mentioned, replying to a user's message, or using "complaint"
   if (!targetUser) {
+    if (hasComplaintKeyword) {
+      await message.reply({
+        content: "🛡️ To file a complaint, use: `complaint @Ivy @username is <reason>`"
+      }).catch(() => null);
+      return true;
+    }
     return false;
   }
 
-  // Strip @ivy and @target mentions and leading "is"
+  // Strip "complaint", @ivy, @target mentions, and leading "is"
   let issueText = message.content
     .replace(new RegExp(`<@!?${botUser.id}>`, "g"), "")
+    .replace(new RegExp(`<@!?${targetUser.id}>`, "g"), "")
+    .replace(/\bcomplaint\b/i, "")
     .trim();
-  issueText = issueText.replace(new RegExp(`<@!?${targetUser.id}>`, "g"), "").trim();
   issueText = issueText.replace(/^is\b\s*/i, "").trim();
 
   const category = classifyReportIssue(issueText || "general");
@@ -121,33 +176,7 @@ export async function handleIvyMentionReport(message: Message): Promise<boolean>
       )
       .setTimestamp();
 
-    const row = new ActionRowBuilder<ButtonBuilder>();
-    if (targetUser) {
-      row.addComponents(
-        new ButtonBuilder()
-          .setCustomId(`btn:ivy:report_timeout:${targetUser.id}`)
-          .setLabel("Timeout 10m")
-          .setEmoji("🔇")
-          .setStyle(ButtonStyle.Danger),
-        new ButtonBuilder()
-          .setCustomId(`btn:ivy:report_warn:${targetUser.id}`)
-          .setLabel("Warn")
-          .setEmoji("⚠️")
-          .setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder()
-          .setCustomId(`btn:ivy:report_ban:${targetUser.id}`)
-          .setLabel("Ban")
-          .setEmoji("🔨")
-          .setStyle(ButtonStyle.Danger)
-      );
-    }
-    row.addComponents(
-      new ButtonBuilder()
-        .setCustomId("btn:ivy:report_dismiss")
-        .setLabel("Dismiss")
-        .setEmoji("✅")
-        .setStyle(ButtonStyle.Success)
-    );
+    const row = buildReportActionRow(targetUser?.id);
 
     await logChannel.send({ embeds: [embed], components: [row] }).catch(console.error);
   }
