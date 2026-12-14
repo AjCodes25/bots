@@ -11,6 +11,7 @@ const lastIcebreakerAt = new Map<string, number>();
 const lastIcebreakerMsgId = new Map<string, string>();
 const recentIcebreakerIndices = new Map<string, number[]>();
 const userChatCooldowns = new Map<string, number>();
+let cachedGroqModel: string | null = null;
 
 interface IcebreakerPrompt {
   text: string;
@@ -128,15 +129,15 @@ async function generateAiReply(userName: string, userMessage: string, contextMes
   // 2. Groq API (OpenAI-compatible)
   const groqKey = process.env.GROQ_API_KEY?.trim();
   if (groqKey) {
-    try {
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const callGroq = async (model: string) =>
+      fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${groqKey}`
         },
         body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
+          model,
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: prompt }
@@ -145,12 +146,44 @@ async function generateAiReply(userName: string, userMessage: string, contextMes
           temperature: 0.8
         })
       });
+
+    try {
+      let modelToUse = cachedGroqModel || "llama-3.1-8b-instant";
+      let res = await callGroq(modelToUse);
+
+      // If the model isn't available on this Groq key, query /models once and pick an available chat model
+      if (res.status === 404 || res.status === 400) {
+        const modelsRes = await fetch("https://api.groq.com/openai/v1/models", {
+          headers: { Authorization: `Bearer ${groqKey}` }
+        }).catch(() => null);
+        if (modelsRes?.ok) {
+          const modelsJson: any = await modelsRes.json();
+          const ids: string[] = (modelsJson?.data ?? []).map((m: any) => m.id).filter(Boolean);
+          const preferred = [
+            "llama-3.3-70b-versatile",
+            "llama-3.1-8b-instant",
+            "openai/gpt-oss-20b",
+            "openai/gpt-oss-120b",
+            "gemma2-9b-it",
+            "mixtral-8x7b-32768"
+          ];
+          const picked =
+            preferred.find(p => ids.includes(p)) ??
+            ids.find(id => !id.includes("whisper") && !id.includes("guard") && !id.includes("tts"));
+          if (picked && picked !== modelToUse) {
+            modelToUse = picked;
+            res = await callGroq(modelToUse);
+          }
+        }
+      }
+
       if (res.ok) {
+        cachedGroqModel = modelToUse;
         const data: any = await res.json();
         const text = data?.choices?.[0]?.message?.content?.trim();
         if (text) return text.slice(0, 400);
       } else {
-        console.error(`Ivy Groq API error ${res.status}:`, await res.text().catch(() => ""));
+        console.error(`Ivy Groq API error ${res.status} (${modelToUse}):`, await res.text().catch(() => ""));
       }
     } catch (err) {
       console.error("Ivy Groq API request failed:", err);
