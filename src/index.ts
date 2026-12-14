@@ -11,6 +11,7 @@ import { registerVoiceStateUpdateEvent, registerCameraRuleEvent } from "./events
 import { initReminderScheduler } from "./modules/reminders/reminderService.js";
 import { initDeadlineScheduler } from "./modules/tasks/deadlineScheduler.js";
 import { initNightCheckinScheduler } from "./modules/checkins/nightCheckinScheduler.js";
+import { initDailyTodosScheduler } from "./ui/dashboards/enzoDashboard.js";
 import { initWeeklyLeaderboardScheduler } from "./modules/community/weeklyLeaderboardScheduler.js";
 import { checkDailyBirthdays } from "./bots/ivy/modules/birthdayService.js";
 import { initIvyIcebreakerScheduler } from "./bots/ivy/modules/chatAndIcebreakerService.js";
@@ -102,6 +103,7 @@ async function startBot() {
         initReminderScheduler(enzoClient);
         initDeadlineScheduler(enzoClient);
         initNightCheckinScheduler(enzoClient);
+        initDailyTodosScheduler(enzoClient);
         initWeeklyLeaderboardScheduler(enzoClient);
       } catch (err: any) {
         console.error(`❌ Bot 01 (Enzo) Failed to login: ${err.message}. Please check ENZO_TOKEN in .env!`);

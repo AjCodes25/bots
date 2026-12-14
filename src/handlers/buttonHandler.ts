@@ -112,7 +112,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   if (customId === "btn:enzo:board_refresh") {
     await interaction.deferUpdate();
     const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ embeds: [embed], components, files });
+    await interaction.editReply({ content: `<@${userId}>`, embeds: [embed], components, files });
     return true;
   }
 
@@ -241,6 +241,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     if (!posted) {
       const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
       await interaction.followUp({
+        content: `<@${userId}>`,
         embeds: [embed],
         components,
         files
@@ -282,7 +283,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     }
 
     const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ embeds: [embed], components, files });
+    await interaction.editReply({ content: `<@${userId}>`, embeds: [embed], components, files });
     await interaction.followUp({
       content: `✅ Checked off **#${taskId}: ${result.task.title}**! Streak: \`${result.streakInfo.currentStreak}d\` 🔥`,
       ephemeral: true

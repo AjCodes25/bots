@@ -133,7 +133,7 @@ export async function buildPersonalNightCheckinCard(
       .setDisabled(tasks.every(t => t.status === "COMPLETED")),
     new ButtonBuilder()
       .setCustomId(`btn:enzo:night_submit:${userId}`)
-      .setLabel("Submit Check-In")
+      .setLabel("Confirm")
       .setEmoji("✔️")
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()

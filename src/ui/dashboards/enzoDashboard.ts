@@ -13,12 +13,54 @@ import {
 } from "discord.js";
 import { getUserTasks, formatPriority } from "../../modules/tasks/taskService.js";
 import type { Task } from "../../generated/prisma/client.js";
+import { prisma } from "../../database/prisma.js";
 import { getActiveOrPausedUserTimer, calculateTrackedHours, formatDuration } from "../../bots/enzo/modules/taskTimerService.js";
 import { activeStudySessions } from "../../modules/study/studyService.js";
 import { getUserProfile } from "../../modules/users/userService.js";
 import { THEME, renderProgressBar } from "../../utils/theme.js";
 
 const COZY_PURPLE = 0x8B5CF6;
+const DAY_ROLLOVER_HOUR = 2; // 2:00 AM
+
+export function getProductivityDayInfo(
+  now: Date = new Date(),
+  tz: string = process.env.BOT_TIMEZONE ?? "Asia/Kolkata"
+): {
+  dayKey: string;
+  dayStartUtc: Date;
+  localHour: number;
+  localMinute: number;
+} {
+  let local: Date;
+  try {
+    local = new Date(now.toLocaleString("en-US", { timeZone: tz }));
+  } catch {
+    local = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+  }
+  const offsetMs = now.getTime() - local.getTime();
+  const localHour = local.getHours();
+  const localMinute = local.getMinutes();
+
+  const dayStartLocal = new Date(
+    local.getFullYear(),
+    local.getMonth(),
+    local.getDate(),
+    DAY_ROLLOVER_HOUR,
+    0,
+    0,
+    0
+  );
+  if (localHour < DAY_ROLLOVER_HOUR) {
+    dayStartLocal.setDate(dayStartLocal.getDate() - 1);
+  }
+
+  const y = dayStartLocal.getFullYear();
+  const m = String(dayStartLocal.getMonth() + 1).padStart(2, "0");
+  const d = String(dayStartLocal.getDate()).padStart(2, "0");
+  const dayStartUtc = new Date(dayStartLocal.getTime() + offsetMs);
+
+  return { dayKey: `${y}-${m}-${d}`, dayStartUtc, localHour, localMinute };
+}
 
 export interface DraftTaskItem {
   existingId?: number;
@@ -252,10 +294,9 @@ export async function buildEnzoDashboard(
   };
   const byPriority = (a: Task, b: Task) => priorityRank(a.priority) - priorityRank(b.priority);
 
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const todayTasks = pendingTasks.filter(t => t.createdAt >= startOfToday).sort(byPriority);
-  const previousTasks = pendingTasks.filter(t => t.createdAt < startOfToday).sort(byPriority);
+  const { dayStartUtc } = getProductivityDayInfo();
+  const todayTasks = pendingTasks.filter(t => t.createdAt >= dayStartUtc).sort(byPriority);
+  const previousTasks = pendingTasks.filter(t => t.createdAt < dayStartUtc).sort(byPriority);
   const orderedTasks = [...todayTasks, ...previousTasks];
 
   const embed = new EmbedBuilder()
@@ -442,9 +483,16 @@ export async function buildEnzoDashboard(
 }
 
 const publicTaskBoardMessages = new Map<string, string>();
+const lastTodosPostedDayByGuild = new Map<string, string>();
 
-function messageBelongsToUserBoard(msg: Message, userId: string, botUserId?: string): boolean {
+function messageBelongsToUserBoard(
+  msg: Message,
+  userId: string,
+  dayStartUtc: Date,
+  botUserId?: string
+): boolean {
   if (botUserId && msg.author.id !== botUserId) return false;
+  if (msg.createdAt < dayStartUtc) return false;
   for (const row of msg.components) {
     if (!("components" in row)) continue;
     for (const comp of row.components) {
@@ -463,8 +511,8 @@ function messageBelongsToUserBoard(msg: Message, userId: string, botUserId?: str
 }
 
 /**
- * Ensures each user has at most one public task board message per channel,
- * editing their existing board in-place instead of posting a new message.
+ * Ensures each user has one public task board message per channel per productivity day (2 AM -> 2 AM),
+ * tagging the user and editing today's board in-place while creating a fresh message each new day.
  */
 export async function upsertPublicTaskBoard(
   channel: {
@@ -479,14 +527,15 @@ export async function upsertPublicTaskBoard(
 ): Promise<Message | null> {
   if (!channel.isSendable()) return null;
 
+  const { dayKey, dayStartUtc } = getProductivityDayInfo();
   const { embed, components, files } = await buildEnzoDashboard(userId, username);
-  const payload = { embeds: [embed], components, files };
-  const key = `${channel.id}:${userId}`;
+  const payload = { content: `<@${userId}>`, embeds: [embed], components, files };
+  const key = `${channel.id}:${userId}:${dayKey}`;
 
   const cachedMsgId = publicTaskBoardMessages.get(key);
   if (cachedMsgId && channel.messages) {
     const cachedMsg = (await channel.messages.fetch(cachedMsgId).catch(() => null)) as Message | null;
-    if (cachedMsg) {
+    if (cachedMsg && cachedMsg.createdAt >= dayStartUtc) {
       const edited = await cachedMsg.edit(payload).catch((err: unknown) => {
         console.error("upsertPublicTaskBoard cached edit error:", err);
         return null;
@@ -501,9 +550,9 @@ export async function upsertPublicTaskBoard(
       return null;
     });
     if (recent && typeof recent.find === "function") {
-      const existing = recent.find((m: Message) => messageBelongsToUserBoard(m, userId, botUserId)) as
-        | Message
-        | undefined;
+      const existing = recent.find((m: Message) =>
+        messageBelongsToUserBoard(m, userId, dayStartUtc, botUserId)
+      ) as Message | undefined;
       if (existing) {
         publicTaskBoardMessages.set(key, existing.id);
         const edited = await existing.edit(payload).catch((err: unknown) => {
@@ -523,6 +572,59 @@ export async function upsertPublicTaskBoard(
     publicTaskBoardMessages.set(key, sent.id);
   }
   return sent;
+}
+
+/**
+ * Daily 2:00 AM IST scheduler: posts a fresh #to-dos board tagging every user
+ * who has carried-over PENDING tasks for the new day.
+ */
+export function initDailyTodosScheduler(client: {
+  user: { id: string } | null;
+  guilds: { cache: Map<string, any> };
+  users: { fetch: (id: string) => Promise<any> };
+}): void {
+  setInterval(async () => {
+    try {
+      const { dayKey, localHour } = getProductivityDayInfo();
+      if (localHour !== DAY_ROLLOVER_HOUR) return;
+
+      const pendingUsers = await prisma.task.findMany({
+        where: { status: "PENDING" },
+        distinct: ["userId"],
+        select: { userId: true }
+      });
+      if (pendingUsers.length === 0) return;
+
+      for (const guild of client.guilds.cache.values()) {
+        if (lastTodosPostedDayByGuild.get(guild.id) === dayKey) continue;
+
+        const todosChannel = guild.channels.cache.find(
+          (c: any) =>
+            c.isTextBased() &&
+            (c.name.toLowerCase().includes("to-do") || c.name.toLowerCase().includes("todos"))
+        );
+        if (!todosChannel || !todosChannel.isSendable()) continue;
+
+        lastTodosPostedDayByGuild.set(guild.id, dayKey);
+
+        for (const pu of pendingUsers) {
+          const isMember =
+            guild.members.cache.has(pu.userId) ||
+            (await guild.members.fetch(pu.userId).then(() => true).catch(() => false));
+          if (!isMember) continue;
+
+          const user = await client.users.fetch(pu.userId).catch(() => null);
+          if (!user || user.bot) continue;
+
+          await upsertPublicTaskBoard(todosChannel, pu.userId, user.username, client.user?.id);
+        }
+      }
+    } catch (err) {
+      console.error("Failed during 2:00 AM #to-dos daily rollout:", err);
+    }
+  }, 30_000);
+
+  console.log("📋 Daily 2:00 AM #to-dos Scheduler initialized.");
 }
 
 export function buildPrioritySelectCard(): {
