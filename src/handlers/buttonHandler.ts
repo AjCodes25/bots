@@ -45,6 +45,7 @@ import { THEME } from "../utils/theme.js";
 import { isModManager, IVY_ACCESS_DENIED_MESSAGE } from "../utils/permissions.js";
 
 const nightSummaryMessageIds = new Map<string, { channelId: string; messageId: string }>();
+const welcomeWaveUsers = new Map<string, Set<string>>();
 
 export async function handleButtonInteraction(interaction: ButtonInteraction): Promise<boolean> {
   const rawCustomId = interaction.customId;
@@ -846,6 +847,77 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
         content: `🔨 <@${targetId}> was banned by <@${userId}>.`,
         components: []
       });
+      return true;
+    }
+
+    // 10. Ivy: Welcome Wave Sticker Button
+    if (customId === "wave_welcome") {
+      const welcomeMsgId = interaction.message.id;
+      const usedBy = welcomeWaveUsers.get(welcomeMsgId);
+      if (usedBy?.has(userId)) {
+        await interaction.reply({
+          content: "👋 You already waved hello to this new member!",
+          ephemeral: true
+        });
+        return true;
+      }
+
+      const stickerId = process.env.WELCOME_STICKER_ID?.trim();
+      if (!stickerId || stickerId === "YOUR_CUSTOM_STICKER_ID") {
+        await interaction.reply({
+          content: "⚠️ Welcome sticker is not configured (`WELCOME_STICKER_ID` is missing).",
+          ephemeral: true
+        });
+        return true;
+      }
+
+      const channel = interaction.channel;
+      if (!channel || channel.isDMBased() || !channel.isSendable()) {
+        await interaction.reply({
+          content: "⚠️ Unable to send the welcome sticker in this channel.",
+          ephemeral: true
+        });
+        return true;
+      }
+
+      const me = interaction.guild?.members.me ?? (await interaction.guild?.members.fetchMe().catch(() => null));
+      if (me && !me.permissionsIn(channel).has("SendMessages")) {
+        await interaction.reply({
+          content: "⚠️ I don't have permission to send messages in this channel.",
+          ephemeral: true
+        });
+        return true;
+      }
+
+      try {
+        await channel.send({ stickers: [stickerId] });
+      } catch (err: any) {
+        const code = err?.code;
+        if (code === 10060 || code === 50081) {
+          await interaction.reply({
+            content: "⚠️ The configured welcome sticker is invalid or inaccessible in this server.",
+            ephemeral: true
+          });
+        } else if (code === 50013) {
+          await interaction.reply({
+            content: "⚠️ I lack permission to send stickers in this channel.",
+            ephemeral: true
+          });
+        } else {
+          console.error("Failed to send welcome sticker:", err);
+          await interaction.reply({
+            content: "⚠️ Could not send the welcome sticker right now.",
+            ephemeral: true
+          });
+        }
+        return true;
+      }
+
+      const set = usedBy ?? new Set<string>();
+      set.add(userId);
+      welcomeWaveUsers.set(welcomeMsgId, set);
+
+      await interaction.deferUpdate().catch(() => null);
       return true;
     }
 

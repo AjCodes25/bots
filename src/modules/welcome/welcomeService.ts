@@ -3,8 +3,14 @@ import path from "path";
 import {
   EmbedBuilder,
   AttachmentBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  PermissionsBitField,
+  type Guild,
   type GuildMember,
-  type PartialGuildMember
+  type PartialGuildMember,
+  type MessageActionRowComponentBuilder
 } from "discord.js";
 import type { GuildSettings } from "../../generated/prisma/client.js";
 import { getGuildSettings } from "../../services/guildService.js";
@@ -43,7 +49,46 @@ export function buildWelcomeLine(
 ): string {
   return settings?.welcomeMessage
     ? formatTemplate(settings.welcomeMessage, member)
-    : `👋 Welcome <@${member.id}>`;
+    : `Heyy <@${member.id}>! Welcome to **${member.guild.name}** ♡ Glad to have you here!`;
+}
+
+export function buildWelcomeButtonRow(): ActionRowBuilder<MessageActionRowComponentBuilder> {
+  return new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId("wave_welcome")
+      .setLabel("Wave to say hi!")
+      .setEmoji("👋")
+      .setStyle(ButtonStyle.Primary)
+  );
+}
+
+async function resolveWelcomeChannel(guild: Guild, settings: GuildSettings) {
+  if (settings.welcomeChannel) {
+    const configured = await guild.channels.fetch(settings.welcomeChannel).catch(() => null);
+    if (configured && configured.isSendable()) return configured;
+  }
+
+  const findByName = (channels: Iterable<any>, keyword: string) => {
+    for (const c of channels) {
+      if (c && c.isTextBased() && typeof c.name === "string" && c.name.toLowerCase().includes(keyword)) {
+        return c;
+      }
+    }
+    return null;
+  };
+
+  let target = findByName(guild.channels.cache.values(), "welcome")
+    ?? findByName(guild.channels.cache.values(), "general");
+
+  if (!target) {
+    const fetched = await guild.channels.fetch().catch(() => null);
+    if (fetched) {
+      target = findByName(fetched.values(), "welcome")
+        ?? findByName(fetched.values(), "general");
+    }
+  }
+
+  return target && target.isSendable() ? target : null;
 }
 
 export function buildWelcomeEmbed(
@@ -115,21 +160,32 @@ export async function handleMemberJoin(member: GuildMember): Promise<void> {
       }
     }
 
-    // 2. Send one-line welcome directly in #general
+    // 2. Send welcome message with "Wave to say hi!" button in #welcome (or #general fallback)
     if (settings.welcomeEnabled) {
+      const targetChannel = await resolveWelcomeChannel(member.guild, settings);
+      if (!targetChannel) {
+        console.warn(`Welcome channel not found or not sendable in guild ${member.guild.id}.`);
+        return;
+      }
+
+      const me = member.guild.members.me ?? await member.guild.members.fetchMe().catch(() => null);
+      if (me && "permissionsIn" in targetChannel) {
+        const perms = me.permissionsIn(targetChannel);
+        if (!perms.has(PermissionsBitField.Flags.ViewChannel) || !perms.has(PermissionsBitField.Flags.SendMessages)) {
+          console.warn(`Missing ViewChannel/SendMessages permission in welcome channel ${targetChannel.id}.`);
+          return;
+        }
+      }
+
       const welcomeLine = buildWelcomeLine(member, settings);
-      let generalChannel = member.guild.channels.cache.find(
-        c => c.isTextBased() && c.name.toLowerCase().includes("general")
-      );
-      if (!generalChannel) {
-        const fetched = await member.guild.channels.fetch().catch(() => null);
-        generalChannel = fetched?.find(
-          c => c !== null && c.isTextBased() && c.name.toLowerCase().includes("general")
-        ) ?? undefined;
-      }
-      if (generalChannel && generalChannel.isSendable()) {
-        await generalChannel.send({ content: welcomeLine }).catch(() => null);
-      }
+      await targetChannel
+        .send({
+          content: welcomeLine,
+          components: [buildWelcomeButtonRow()]
+        })
+        .catch((err: unknown) => {
+          console.error(`Failed to send welcome message in ${targetChannel.id}:`, err);
+        });
     }
   } catch (error) {
     console.error(`Error in handleMemberJoin for ${member.id}:`, error);
