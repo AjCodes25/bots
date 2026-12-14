@@ -98,7 +98,7 @@ async function generateAiReply(userName: string, userMessage: string, contextMes
   const prompt = `${recentContext}${userName} said to you: "${userMessage}"`;
 
   // 1. Gemini API
-  const geminiKey = process.env.GEMINI_API_KEY;
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
   if (geminiKey) {
     try {
       const res = await fetch(
@@ -117,14 +117,16 @@ async function generateAiReply(userName: string, userMessage: string, contextMes
         const data: any = await res.json();
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
         if (text) return text.slice(0, 400);
+      } else {
+        console.error(`Ivy Gemini API error ${res.status}:`, await res.text().catch(() => ""));
       }
-    } catch {
-      // Fall through to next provider or fallback
+    } catch (err) {
+      console.error("Ivy Gemini API request failed:", err);
     }
   }
 
   // 2. Groq API (OpenAI-compatible)
-  const groqKey = process.env.GROQ_API_KEY;
+  const groqKey = process.env.GROQ_API_KEY?.trim();
   if (groqKey) {
     try {
       const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -147,14 +149,16 @@ async function generateAiReply(userName: string, userMessage: string, contextMes
         const data: any = await res.json();
         const text = data?.choices?.[0]?.message?.content?.trim();
         if (text) return text.slice(0, 400);
+      } else {
+        console.error(`Ivy Groq API error ${res.status}:`, await res.text().catch(() => ""));
       }
-    } catch {
-      // Fall through
+    } catch (err) {
+      console.error("Ivy Groq API request failed:", err);
     }
   }
 
   // 3. OpenAI API
-  const openAiKey = process.env.OPENAI_API_KEY;
+  const openAiKey = process.env.OPENAI_API_KEY?.trim();
   if (openAiKey) {
     try {
       const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -327,5 +331,12 @@ export function initIvyIcebreakerScheduler(client: Client): void {
     runIcebreakerCheck(client).catch(console.error);
   }, CHECK_INTERVAL_MS);
 
-  console.log("💬 Ivy #general chat & icebreaker scheduler initialized.");
+  const activeProvider = process.env.GEMINI_API_KEY?.trim()
+    ? "Gemini"
+    : process.env.GROQ_API_KEY?.trim()
+      ? "Groq"
+      : process.env.OPENAI_API_KEY?.trim()
+        ? "OpenAI"
+        : "None (fallback replies)";
+  console.log(`💬 Ivy #general chat & icebreaker scheduler initialized (AI: ${activeProvider}).`);
 }
