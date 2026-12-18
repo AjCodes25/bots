@@ -40,8 +40,7 @@ export const enzoHubCommand: BotCommand = {
         {
           name: "📋 Tasks",
           value: [
-            `${cmd("add task")} • Open the 5-task Add Tasks popup directly`,
-            `${cmd("task")} • Pick an action (**Add**, **Edit**, **Menu**, **Cancel**)`
+            `${cmd("add task")} • Open the 5-task Add Tasks popup directly`
           ].join("\n"),
           inline: false
         },
@@ -56,13 +55,6 @@ export const enzoHubCommand: BotCommand = {
           name: "🎯 Deadlines & Reminders",
           value: [
             `${cmd("deadline")} • Pick **upcoming**, **today**, **reschedule**, or **settings**`
-          ].join("\n"),
-          inline: false
-        },
-        {
-          name: "🌙 Night Check-In",
-          value: [
-            `${cmd("checkin night")} • Open your private daily Night Check-In & summary`
           ].join("\n"),
           inline: false
         },

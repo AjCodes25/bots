@@ -4,11 +4,10 @@ import { infoCommand } from "./info.js";
 import { welcomeCommand } from "./welcome.js";
 import { antiSpamCommand } from "./antispam.js";
 import { remindCommand } from "./remind.js";
-import { taskCommand } from "./task.js";
 import { addCommand } from "./add.js";
 import { deadlineCommand } from "./deadline.js";
 import { productivityCommand, dashboardCommand } from "./productivity.js";
-import { checkinCommand, goalsCommand } from "./checkin.js";
+import { goalsCommand } from "./checkin.js";
 import { communityCommand, leaderboardCommand } from "./community.js";
 import { timerCommand } from "./timer.js";
 import { quietRoomCommand } from "../bots/enzo/commands/quietroom.js";
@@ -28,12 +27,10 @@ export const enzoCommands: BotCommand[] = [
   enzoHubCommand,
   clockCommand,
   addCommand,
-  taskCommand,
   timerCommand,
   deadlineCommand,
   productivityCommand,
   dashboardCommand,
-  checkinCommand,
   goalsCommand,
   communityCommand,
   leaderboardCommand,
