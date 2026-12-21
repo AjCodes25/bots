@@ -96,6 +96,9 @@ export async function enforceTemplateOnMessage(message: Message): Promise<boolea
   const channelId = message.channel.id;
   const channelName = ("name" in message.channel ? (message.channel as any).name : "").toLowerCase();
 
+  // Introductions module is disabled — never delete or enforce templates in #introductions
+  if (channelName.includes("introduction")) return false;
+
   // Check if this channel is in TemplateChannel table or matches known channel names
   let templateChannel = await prisma.templateChannel.findUnique({
     where: { channelId }
@@ -105,12 +108,11 @@ export async function enforceTemplateOnMessage(message: Message): Promise<boolea
 
   // Auto-detect template channels by name if not explicitly configured in DB
   if (!templateName) {
-    if (channelName.includes("introduction")) templateName = "INTRODUCTIONS";
-    else if (channelName.includes("weekly-goal")) templateName = "WEEKLY_GOALS";
+    if (channelName.includes("weekly-goal")) templateName = "WEEKLY_GOALS";
     else if (channelName.includes("12-week")) templateName = "12_WEEK_YEAR";
   }
 
-  if (!templateName) return false;
+  if (!templateName || templateName === "INTRODUCTIONS") return false;
 
   const result = validateMessageAgainstTemplate(message.content, templateName);
   if (result.valid) return false; // Message complies!
