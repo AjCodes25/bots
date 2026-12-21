@@ -295,11 +295,10 @@ export function startStudySession(params: {
     });
 
     try {
-      const channel = await params.client.channels.fetch(params.channelId).catch(() => null);
-      if (channel && channel.isSendable()) {
-        await channel.send(payload).catch(async () => {
-          // Retry without attachment in case Attach Files permission is missing
-          await channel.send({
+      const user = await params.client.users.fetch(params.userId).catch(() => null);
+      if (user) {
+        await user.send(payload).catch(async () => {
+          await user.send({
             content: payload.content,
             embeds: payload.embeds,
             components: payload.components
@@ -307,19 +306,7 @@ export function startStudySession(params: {
         });
       }
     } catch (err) {
-      console.error("Failed to deliver channel study alarm:", err);
-    }
-
-    try {
-      const user = await params.client.users.fetch(params.userId).catch(() => null);
-      if (user) {
-        await user.send({
-          content: `🔔 **DING DING DING!** <@${params.userId}> Your **${params.durationMinutes}m** session (**${params.label}**) is complete!`,
-          embeds: payload.embeds
-        }).catch(() => null);
-      }
-    } catch (err) {
-      console.error("Failed to deliver DM study alarm:", err);
+      console.error("Failed to deliver private DM study alarm:", err);
     }
   }, durationMs);
 

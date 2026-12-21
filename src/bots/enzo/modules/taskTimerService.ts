@@ -38,20 +38,18 @@ export function scheduleTaskTimerAlert(params: {
     });
 
     try {
-      if (params.channelId) {
-        const channel = await client.channels.fetch(params.channelId).catch(() => null);
-        if (channel && channel.isSendable()) {
-          await channel.send(payload);
-        }
-      }
       const user = await client.users.fetch(params.userId).catch(() => null);
       if (user) {
-        await user.send({
-          content: `🔔 **Timer Complete!** Your **${params.durationMinutes}m** focus timer for **${params.label}** just finished!`
-        }).catch(() => null);
+        await user.send(payload).catch(async () => {
+          await user.send({
+            content: payload.content,
+            embeds: payload.embeds,
+            components: payload.components
+          }).catch(console.error);
+        });
       }
     } catch (err) {
-      console.error("Failed to deliver task timer completion alert:", err);
+      console.error("Failed to deliver private task timer completion alert:", err);
     }
   }, params.remainingMs);
 
