@@ -271,6 +271,8 @@ async function postNightCheckinToChannel(client: Client, dateKey: string): Promi
     activeUsers.push({ userId: tu.userId, username: user.username });
   }
 
+  const defaultTz = process.env.BOT_TIMEZONE ?? "Asia/Kolkata";
+
   for (const guild of client.guilds.cache.values()) {
     if (lastSentDateByGuild.get(guild.id) === dateKey) continue;
 
@@ -278,6 +280,22 @@ async function postNightCheckinToChannel(client: Client, dateKey: string): Promi
       c => c.isTextBased() && c.name.toLowerCase().includes("night-check-in")
     );
     if (!channel || !channel.isSendable()) continue;
+
+    // Prevent duplicate posts after bot restarts/deploys by checking recent channel history for today's dateKey
+    if ("messages" in channel && channel.messages) {
+      const recent = await channel.messages.fetch({ limit: 30 }).catch(() => null);
+      if (recent && typeof recent.some === "function") {
+        const alreadyPostedToday = recent.some((m: Message) => {
+          if (client.user && m.author.id !== client.user.id) return false;
+          if (getLocalDateParts(m.createdAt, defaultTz).dateKey !== dateKey) return false;
+          return m.embeds.some(e => e.title?.includes("Night Check-In"));
+        });
+        if (alreadyPostedToday) {
+          lastSentDateByGuild.set(guild.id, dateKey);
+          continue;
+        }
+      }
+    }
 
     lastSentDateByGuild.set(guild.id, dateKey);
 
