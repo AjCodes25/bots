@@ -3,14 +3,10 @@ import path from "path";
 import {
   EmbedBuilder,
   AttachmentBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
   PermissionsBitField,
   type Guild,
   type GuildMember,
-  type PartialGuildMember,
-  type MessageActionRowComponentBuilder
+  type PartialGuildMember
 } from "discord.js";
 import type { GuildSettings } from "../../generated/prisma/client.js";
 import { getGuildSettings } from "../../services/guildService.js";
@@ -50,16 +46,6 @@ export function buildWelcomeLine(
   return settings?.welcomeMessage
     ? formatTemplate(settings.welcomeMessage, member)
     : `Heyy <@${member.id}>! Welcome to **${member.guild.name}** ♡ Glad to have you here!`;
-}
-
-export function buildWelcomeButtonRow(): ActionRowBuilder<MessageActionRowComponentBuilder> {
-  return new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId("wave_welcome")
-      .setLabel("Wave to say hi!")
-      .setEmoji("👋")
-      .setStyle(ButtonStyle.Primary)
-  );
 }
 
 async function resolveWelcomeChannel(guild: Guild, settings: GuildSettings) {
@@ -180,8 +166,7 @@ export async function handleMemberJoin(member: GuildMember): Promise<void> {
       const welcomeLine = buildWelcomeLine(member, settings);
       await targetChannel
         .send({
-          content: welcomeLine,
-          components: [buildWelcomeButtonRow()]
+          content: welcomeLine
         })
         .catch((err: unknown) => {
           console.error(`Failed to send welcome message in ${targetChannel.id}:`, err);
