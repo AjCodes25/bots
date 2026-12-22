@@ -747,39 +747,11 @@ export function buildPomodoroPresetMenu(
   const embed = new EmbedBuilder()
     .setColor(COZY_PURPLE)
     .setAuthor({ name: username })
-    .setTitle("⏱️ Choose Your Pomodoro Preset")
+    .setTitle("⏱️ Start Focus Session")
     .setDescription(
-      (label ? `🎯 **Session Label:** **${label}**\n\n` : "") +
-      `Select a focus style below to start your timer:`
-    )
-    .addFields(
-      {
-        name: "🍅 Pomodoro — 25m / 5m",
-        value: "A balanced focus session for everyday study.",
-        inline: false
-      },
-      {
-        name: "📚 Deep Study — 50m / 10m",
-        value: "A longer session for deep work and uninterrupted studying.",
-        inline: false
-      },
-      {
-        name: "⚡ Quick Sprint — 15m / 3m",
-        value: "A short session for quick tasks and focused work.",
-        inline: false
-      },
-      {
-        name: "🧠 Ultra Deep — 90m / 30m",
-        value: "Extended 90-minute deep work block with a 30-minute recharge.",
-        inline: false
-      },
-      {
-        name: "⚙️ Custom Timer — Your Pace",
-        value: "Set your own work duration, break duration, and label.",
-        inline: false
-      }
-    )
-    .setFooter({ text: "Click a preset below to start immediately!" });
+      (label ? `🎯 **Label:** **${label}**\n\n` : "") +
+      "Pick a preset, custom timer, or one of today's tasks:"
+    );
 
   if (hasTimerCat) {
     embed.setThumbnail("attachment://enzo_timer_cat.png");
@@ -813,7 +785,15 @@ export function buildPomodoroPresetMenu(
       .setStyle(ButtonStyle.Secondary)
   );
 
-  return { embed, components: [row], files };
+  const taskRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:timer_start_picker:${userId}`)
+      .setLabel("Today's Task Timer")
+      .setEmoji("📋")
+      .setStyle(ButtonStyle.Success)
+  );
+
+  return { embed, components: [row, taskRow], files };
 }
 
 export async function buildLiveClockCard(
