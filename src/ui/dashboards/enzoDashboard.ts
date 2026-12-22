@@ -556,11 +556,27 @@ export async function findUserPublicTaskBoardMessage(params: {
     }
 
     const recent = await ch.messages.fetch({ limit: 100 }).catch(() => null);
-    if (recent && typeof recent.find === "function") {
-      const found = recent.find((m: Message) =>
-        messageHasUserBoardComponents(m, params.userId, params.botUserId)
-      ) as Message | undefined;
-      if (found) return found;
+    if (recent && typeof recent.values === "function") {
+      const matches = Array.from(recent.values() as Iterable<Message>)
+        .filter((m: Message) => {
+          if (params.botUserId && m.author.id !== params.botUserId) return false;
+          for (const row of m.components) {
+            if (!("components" in row)) continue;
+            for (const comp of row.components) {
+              if (
+                "customId" in comp &&
+                typeof comp.customId === "string" &&
+                (comp.customId === `btn:enzo:task_add:${params.userId}` ||
+                  comp.customId === `btn:enzo:board_refresh:${params.userId}`)
+              ) {
+                return true;
+              }
+            }
+          }
+          return false;
+        })
+        .sort((a, b) => b.createdTimestamp - a.createdTimestamp);
+      if (matches[0]) return matches[0];
     }
   }
 
