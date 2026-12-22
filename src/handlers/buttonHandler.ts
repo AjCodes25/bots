@@ -373,6 +373,28 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   }
 
   if (customId === "btn:enzo:clock_refresh") {
+    const activeTask = await getActiveOrPausedUserTimer(userId);
+    if (activeTask && activeTask.status === "RUNNING") {
+      const estMins = activeTask.task?.estimatedMinutes && activeTask.task.estimatedMinutes > 0
+        ? activeTask.task.estimatedMinutes
+        : 25;
+      const elapsedSec =
+        activeTask.accumulatedSeconds +
+        Math.max(0, Math.floor((Date.now() - activeTask.lastResumedAt.getTime()) / 1000));
+      if (elapsedSec >= estMins * 60) {
+        const profile = await prisma.userProfile.findUnique({ where: { userId }, select: { currentStreak: true } }).catch(() => null);
+        const payload = buildTimerCompletionPayload({
+          userId,
+          label: activeTask.task?.title ?? activeTask.label,
+          durationMinutes: estMins,
+          isBreak: false,
+          taskId: activeTask.taskId,
+          currentStreak: profile?.currentStreak ?? 1
+        });
+        await interaction.update({ ...payload, files: payload.files ?? [] });
+        return true;
+      }
+    }
     const { embed, components } = await buildLiveClockCard(userId, interaction.user.username);
     await interaction.update({ embeds: [embed], components });
     return true;
@@ -546,7 +568,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
         channelId: interaction.channelId,
         sessionType: "CUSTOM",
         label: "5m Flow Extension",
-        durationMinutes: 5
+        durationMinutes: 5,
+        ephemeralFollowUp: opts => interaction.followUp(opts)
       });
       await interaction.reply({
         content: `➕ **Added 5 minutes!** Timer finishing <t:${Math.floor(Date.now() / 1000) + 300}:R>. Ride the momentum!`,
@@ -562,7 +585,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
         channelId: interaction.channelId,
         sessionType: "CUSTOM",
         label: "10m Flow Extension",
-        durationMinutes: 10
+        durationMinutes: 10,
+        ephemeralFollowUp: opts => interaction.followUp(opts)
       });
       await interaction.reply({
         content: `➕ **Added 10 minutes!** Timer finishing <t:${Math.floor(Date.now() / 1000) + 600}:R>. Stay locked in!`,
@@ -578,7 +602,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
         channelId: interaction.channelId,
         sessionType: "POMODORO",
         label: "25m Sprint Extension",
-        durationMinutes: 25
+        durationMinutes: 25,
+        ephemeralFollowUp: opts => interaction.followUp(opts)
       });
       await interaction.reply({
         content: `🍅 **Added 25m Pomodoro Sprint!** Timer finishing <t:${Math.floor(Date.now() / 1000) + 1500}:R>. Keep flowing!`,
