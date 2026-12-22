@@ -260,7 +260,8 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
       taskId,
       guildId,
       channelId: interaction.channelId,
-      client: interaction.client
+      client: interaction.client,
+      ephemeralFollowUp: opts => interaction.followUp(opts)
     });
 
     if (!res.success) {

@@ -280,7 +280,8 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       channelId: interaction.channelId ?? "",
       sessionType: "CUSTOM",
       label: tag,
-      durationMinutes: workMinutes
+      durationMinutes: workMinutes,
+      ephemeralFollowUp: opts => interaction.followUp(opts)
     });
 
     const { embed, components, files } = buildPomodoroStartedCard(

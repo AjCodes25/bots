@@ -250,6 +250,59 @@ export function buildTimerCompletionPayload(params: {
   };
 }
 
+export async function deliverTimerAlert(params: {
+  client: Client;
+  userId: string;
+  channelId?: string | null;
+  payload: ReturnType<typeof buildTimerCompletionPayload>;
+  ephemeralFollowUp?: (options: any) => Promise<any>;
+}): Promise<void> {
+  // 1. Try ephemeral ("Only you can see this • Dismiss message") followUp if within Discord's 15-min token window
+  if (params.ephemeralFollowUp) {
+    try {
+      await params.ephemeralFollowUp({ ...params.payload, ephemeral: true });
+      return;
+    } catch {
+      // Token expired (>15m) or interaction unavailable — fall back to private DM
+    }
+  }
+
+  // 2. Fall back to private DM
+  try {
+    const user = await params.client.users.fetch(params.userId).catch(() => null);
+    if (user) {
+      const dmSent = await user
+        .send(params.payload)
+        .then(() => true)
+        .catch(async () =>
+          user
+            .send({
+              content: params.payload.content,
+              embeds: params.payload.embeds,
+              components: params.payload.components
+            })
+            .then(() => true)
+            .catch(() => false)
+        );
+      if (dmSent) return;
+    }
+  } catch (err) {
+    console.error("Failed to deliver private DM timer alarm:", err);
+  }
+
+  // 3. Last-resort channel fallback if user has DMs closed
+  if (params.channelId) {
+    const channel = await params.client.channels.fetch(params.channelId).catch(() => null);
+    if (channel && channel.isSendable()) {
+      await channel
+        .send({
+          content: `🔔 <@${params.userId}> **Timer Complete!** *(Enable DMs from server members to receive private timer alerts.)*`
+        })
+        .catch(() => null);
+    }
+  }
+}
+
 export function startStudySession(params: {
   client: Client;
   userId: string;
@@ -258,6 +311,7 @@ export function startStudySession(params: {
   label: string;
   durationMinutes: number;
   taskId?: number | null;
+  ephemeralFollowUp?: (options: any) => Promise<any>;
 }): { endsAt: Date } {
   cancelStudySession(params.userId);
 
@@ -299,20 +353,13 @@ export function startStudySession(params: {
       taskId: params.taskId
     });
 
-    try {
-      const user = await params.client.users.fetch(params.userId).catch(() => null);
-      if (user) {
-        await user.send(payload).catch(async () => {
-          await user.send({
-            content: payload.content,
-            embeds: payload.embeds,
-            components: payload.components
-          }).catch(console.error);
-        });
-      }
-    } catch (err) {
-      console.error("Failed to deliver private DM study alarm:", err);
-    }
+    await deliverTimerAlert({
+      client: params.client,
+      userId: params.userId,
+      channelId: params.channelId,
+      payload,
+      ephemeralFollowUp: durationMs < 14.5 * 60 * 1000 ? params.ephemeralFollowUp : undefined
+    });
   };
 
   const timeoutHandle = setTimeout(() => {

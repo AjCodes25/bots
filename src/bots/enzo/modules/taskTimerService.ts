@@ -1,8 +1,8 @@
 import { prisma } from "../../../database/prisma.js";
 import type { Task, TimerSession } from "../../../generated/prisma/client.js";
 import { checkAndAwardMilestones } from "./milestoneService.js";
-import { buildTimerCompletionPayload } from "../../../modules/study/studyService.js";
-import type { Client } from "discord.js";
+import { buildTimerCompletionPayload, deliverTimerAlert } from "../../../modules/study/studyService.js";
+import { Events, type Client } from "discord.js";
 
 const activeTaskTimerAlerts = new Map<string, NodeJS.Timeout>();
 
@@ -22,13 +22,22 @@ export function scheduleTaskTimerAlert(params: {
   label: string;
   durationMinutes: number;
   remainingMs: number;
+  ephemeralFollowUp?: (options: any) => Promise<any>;
 }): void {
   cancelTaskTimerAlert(params.userId);
   if (!params.client || params.remainingMs <= 0) return;
 
   const client = params.client;
-  const handle = setTimeout(async () => {
+  const endsAtMs = Date.now() + params.remainingMs;
+  let fired = false;
+
+  const fireAlert = async () => {
+    if (fired) return;
+    fired = true;
+    clearTimeout(handle);
+    clearInterval(guard);
     activeTaskTimerAlerts.delete(params.userId);
+
     const payload = buildTimerCompletionPayload({
       userId: params.userId,
       label: params.label,
@@ -37,21 +46,28 @@ export function scheduleTaskTimerAlert(params: {
       taskId: params.taskId
     });
 
-    try {
-      const user = await client.users.fetch(params.userId).catch(() => null);
-      if (user) {
-        await user.send(payload).catch(async () => {
-          await user.send({
-            content: payload.content,
-            embeds: payload.embeds,
-            components: payload.components
-          }).catch(console.error);
-        });
-      }
-    } catch (err) {
-      console.error("Failed to deliver private task timer completion alert:", err);
-    }
+    await deliverTimerAlert({
+      client,
+      userId: params.userId,
+      channelId: params.channelId,
+      payload,
+      ephemeralFollowUp: params.remainingMs < 14.5 * 60 * 1000 ? params.ephemeralFollowUp : undefined
+    });
+  };
+
+  const handle = setTimeout(() => {
+    void fireAlert();
   }, params.remainingMs);
+
+  const guard = setInterval(() => {
+    if (!activeTaskTimerAlerts.has(params.userId)) {
+      clearInterval(guard);
+      return;
+    }
+    if (Date.now() >= endsAtMs) {
+      void fireAlert();
+    }
+  }, 5000);
 
   activeTaskTimerAlerts.set(params.userId, handle);
 }
@@ -60,38 +76,48 @@ export function scheduleTaskTimerAlert(params: {
  * Reschedules any RUNNING task timers from the database after a bot restart/deploy.
  */
 export async function initTaskTimerScheduler(client: Client): Promise<void> {
-  try {
-    const runningSessions = await prisma.timerSession.findMany({
-      where: { status: "RUNNING" },
-      include: { task: true }
-    });
-
-    for (const session of runningSessions) {
-      if (!session.taskId) continue;
-      const targetMinutes = session.task?.estimatedMinutes && session.task.estimatedMinutes > 0
-        ? session.task.estimatedMinutes
-        : 25;
-      const elapsedMs =
-        session.accumulatedSeconds * 1000 +
-        Math.max(0, Date.now() - session.lastResumedAt.getTime());
-      const remainingMs = Math.max(1000, targetMinutes * 60 * 1000 - elapsedMs);
-
-      scheduleTaskTimerAlert({
-        client,
-        userId: session.userId,
-        channelId: session.channelId,
-        taskId: session.taskId,
-        label: session.task?.title ?? session.label,
-        durationMinutes: targetMinutes,
-        remainingMs
+  const runRecovery = async () => {
+    try {
+      const runningSessions = await prisma.timerSession.findMany({
+        where: { status: "RUNNING" },
+        include: { task: true }
       });
-    }
 
-    if (runningSessions.length > 0) {
-      console.log(`⏱️ Rescheduled ${runningSessions.length} running task timer alert(s).`);
+      for (const session of runningSessions) {
+        if (!session.taskId) continue;
+        const targetMinutes = session.task?.estimatedMinutes && session.task.estimatedMinutes > 0
+          ? session.task.estimatedMinutes
+          : 25;
+        const elapsedMs =
+          session.accumulatedSeconds * 1000 +
+          Math.max(0, Date.now() - session.lastResumedAt.getTime());
+        const remainingMs = Math.max(1000, targetMinutes * 60 * 1000 - elapsedMs);
+
+        scheduleTaskTimerAlert({
+          client,
+          userId: session.userId,
+          channelId: session.channelId,
+          taskId: session.taskId,
+          label: session.task?.title ?? session.label,
+          durationMinutes: targetMinutes,
+          remainingMs
+        });
+      }
+
+      if (runningSessions.length > 0) {
+        console.log(`⏱️ Rescheduled ${runningSessions.length} running task timer alert(s).`);
+      }
+    } catch (err) {
+      console.error("Failed to reschedule running task timers:", err);
     }
-  } catch (err) {
-    console.error("Failed to reschedule running task timers:", err);
+  };
+
+  if (client.isReady()) {
+    await runRecovery();
+  } else {
+    client.once(Events.ClientReady, () => {
+      void runRecovery();
+    });
   }
 }
 
@@ -159,6 +185,7 @@ export async function startTaskTimer(params: {
   guildId?: string | null;
   channelId?: string | null;
   client?: Client;
+  ephemeralFollowUp?: (options: any) => Promise<any>;
 }): Promise<{ success: boolean; session?: TimerSession; task?: Task; error?: string }> {
   // 1. Check for existing active timer
   const existing = await getActiveOrPausedUserTimer(params.userId);
@@ -221,7 +248,8 @@ export async function startTaskTimer(params: {
     taskId: task.id,
     label: task.title,
     durationMinutes: targetMinutes,
-    remainingMs: targetMinutes * 60 * 1000
+    remainingMs: targetMinutes * 60 * 1000,
+    ephemeralFollowUp: params.ephemeralFollowUp
   });
 
   return { success: true, session, task };

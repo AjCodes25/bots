@@ -174,7 +174,8 @@ export const timerCommand: BotCommand = {
         channelId,
         sessionType: cfg.type,
         label: cfg.label,
-        durationMinutes: cfg.work
+        durationMinutes: cfg.work,
+        ephemeralFollowUp: opts => interaction.followUp(opts)
       });
       const { embed, components, files } = buildPomodoroStartedCard(
         userId,
@@ -205,7 +206,8 @@ export const timerCommand: BotCommand = {
         channelId,
         sessionType: "CUSTOM",
         label,
-        durationMinutes: workMins
+        durationMinutes: workMins,
+        ephemeralFollowUp: opts => interaction.followUp(opts)
       });
       const { embed, components, files } = buildPomodoroStartedCard(
         userId,
