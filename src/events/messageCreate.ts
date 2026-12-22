@@ -6,7 +6,6 @@ import { handleIvyGeneralChat } from "../bots/ivy/modules/chatAndIcebreakerServi
 
 const HIGH_COMPLETION_REACTIONS = ["👏", "♥️", "✅"];
 const LEADERBOARD_REACTIONS = ["🏆", "👏", "♥️", "✅"];
-const GOALS_REACTIONS = ["♥️", "💯"];
 
 function pickRandom(emojis: string[]): string {
   return emojis[Math.floor(Math.random() * emojis.length)]!;
@@ -59,7 +58,7 @@ export function registerMessageCreateEvent(client: Client) {
       const violatedTemplate = await enforceTemplateOnMessage(message);
       if (violatedTemplate) return;
 
-      // React with ♥️ or 💯 randomly in #weekly-goals and #12-week-year-goals
+      // React with ♥️ in #weekly-goals and #12-week-year-goals
       if (
         message.guild &&
         message.author.id !== message.client.user?.id &&
@@ -68,7 +67,7 @@ export function registerMessageCreateEvent(client: Client) {
       ) {
         const chName = message.channel.name.toLowerCase();
         if (chName.includes("weekly-goals") || chName.includes("12-week-year-goals")) {
-          await message.react(pickRandom(GOALS_REACTIONS)).catch(() => null);
+          await message.react("♥️").catch(() => null);
         }
       }
 
