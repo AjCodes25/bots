@@ -28,29 +28,8 @@ export function cancelTaskTimerAlert(userId: string): void {
   }
 }
 
-function scheduleTaskCheckpoint(userId: string, alert: ActiveTaskAlert): void {
-  if (alert.checkpointHandle) {
-    clearTimeout(alert.checkpointHandle);
-    alert.checkpointHandle = undefined;
-  }
-  const remainingMs = alert.endsAtMs - Date.now();
-  if (remainingMs <= TASK_SEGMENT_MS || !alert.ephemeralFollowUp) return;
-
-  alert.checkpointHandle = setTimeout(async () => {
-    const current = activeTaskTimerAlerts.get(userId);
-    if (!current || !current.ephemeralFollowUp) return;
-    const remMs = Math.max(0, current.endsAtMs - Date.now());
-    const remainingMinutes = Math.max(1, Math.ceil(remMs / 60_000));
-    const elapsedMinutes = Math.max(1, current.durationMinutes - remainingMinutes);
-    const checkpointPayload = buildTimerCheckpointPayload({
-      userId,
-      label: current.label,
-      elapsedMinutes,
-      remainingMinutes,
-      endsAtUnix: Math.floor(current.endsAtMs / 1000)
-    });
-    await current.ephemeralFollowUp({ ...checkpointPayload, ephemeral: true }).catch(() => null);
-  }, TASK_SEGMENT_MS);
+function scheduleTaskCheckpoint(_userId: string, _alert: ActiveTaskAlert): void {
+  // Timers run continuously without mid-session checkpoint interruptions.
 }
 
 export function updateTaskTimerFollowUp(
@@ -134,7 +113,6 @@ export function scheduleTaskTimerAlert(params: {
     ephemeralFollowUp: params.ephemeralFollowUp
   };
   activeTaskTimerAlerts.set(params.userId, alert);
-  scheduleTaskCheckpoint(params.userId, alert);
 }
 
 /**

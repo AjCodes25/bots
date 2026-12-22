@@ -20,11 +20,8 @@ export interface StudySession {
   startedAt: Date;
   endsAt: Date;
   timeoutHandle: NodeJS.Timeout;
-  checkpointHandle?: NodeJS.Timeout;
   ephemeralFollowUp?: (options: any) => Promise<any>;
 }
-
-const SEGMENT_MS = 14 * 60 * 1000; // Refresh token every 14m to stay within Discord's 15m limit
 
 export const activeStudySessions = new Map<string, StudySession>();
 
@@ -33,7 +30,6 @@ export function cancelStudySession(userId: string, recordElapsed: boolean = fals
   if (!existing) return false;
 
   clearTimeout(existing.timeoutHandle);
-  if (existing.checkpointHandle) clearTimeout(existing.checkpointHandle);
   activeStudySessions.delete(userId);
 
   if (recordElapsed) {
@@ -287,28 +283,8 @@ export async function deliverTimerAlert(params: {
   }
 }
 
-export function scheduleStudyCheckpoint(session: StudySession): void {
-  if (session.checkpointHandle) {
-    clearTimeout(session.checkpointHandle);
-    session.checkpointHandle = undefined;
-  }
-  const remainingMs = session.endsAt.getTime() - Date.now();
-  if (remainingMs <= SEGMENT_MS || !session.ephemeralFollowUp) return;
-
-  session.checkpointHandle = setTimeout(async () => {
-    if (!activeStudySessions.has(session.userId) || !session.ephemeralFollowUp) return;
-    const now = Date.now();
-    const elapsedMinutes = Math.max(1, Math.round((now - session.startedAt.getTime()) / 60_000));
-    const remainingMinutes = Math.max(1, Math.ceil((session.endsAt.getTime() - now) / 60_000));
-    const checkpointPayload = buildTimerCheckpointPayload({
-      userId: session.userId,
-      label: session.label,
-      elapsedMinutes,
-      remainingMinutes,
-      endsAtUnix: Math.floor(session.endsAt.getTime() / 1000)
-    });
-    await session.ephemeralFollowUp({ ...checkpointPayload, ephemeral: true }).catch(() => null);
-  }, SEGMENT_MS);
+export function scheduleStudyCheckpoint(_session: StudySession): void {
+  // Timers run continuously without mid-session checkpoint interruptions.
 }
 
 export function startStudySession(params: {
@@ -334,7 +310,6 @@ export function startStudySession(params: {
     clearTimeout(timeoutHandle);
     clearInterval(driftGuard);
     const current = activeStudySessions.get(params.userId);
-    if (current?.checkpointHandle) clearTimeout(current.checkpointHandle);
     activeStudySessions.delete(params.userId);
 
     let currentStreak = 1;
@@ -404,7 +379,6 @@ export function startStudySession(params: {
   };
 
   activeStudySessions.set(params.userId, session);
-  scheduleStudyCheckpoint(session);
 
   return { endsAt };
 }
