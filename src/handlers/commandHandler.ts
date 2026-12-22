@@ -28,7 +28,6 @@ import {
   buildDashboardEmbed
 } from "../modules/productivity/productivityService.js";
 import {
-  saveMorningCheckin,
   saveNightCheckin,
   setDailyGoal,
   setWeeklyGoal
@@ -412,34 +411,6 @@ export function registerCommandHandler(client: Client) {
       }
 
       // Check-In & Goals Buttons
-      if (customId === "checkin_morning_btn") {
-        const modal = new ModalBuilder()
-          .setCustomId("modal_morning_checkin")
-          .setTitle("🌅 Morning Accountability Check-In");
-
-        const prioritiesInput = new TextInputBuilder()
-          .setCustomId("checkin_priorities")
-          .setLabel("Top 3 Priorities For Today")
-          .setStyle(TextInputStyle.Paragraph)
-          .setPlaceholder("1. Complete design mockup\n2. Run 5km\n3. Study 2 Pomodoro blocks")
-          .setRequired(true);
-
-        const notesInput = new TextInputBuilder()
-          .setCustomId("checkin_notes")
-          .setLabel("Mindset & Obstacles (Optional)")
-          .setStyle(TextInputStyle.Paragraph)
-          .setPlaceholder("Any blockers, energy levels, or notes for today...")
-          .setRequired(false);
-
-        modal.addComponents(
-          new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(prioritiesInput),
-          new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(notesInput)
-        );
-
-        await interaction.showModal(modal);
-        return;
-      }
-
       if (customId === "checkin_night_btn") {
         const modal = new ModalBuilder()
           .setCustomId("modal_night_checkin")
@@ -612,7 +583,7 @@ export function registerCommandHandler(client: Client) {
           .setFooter({ text: "Bizzies Study Suite • Ride the flow state" })
           .setTimestamp();
 
-        await interaction.reply({ embeds: [embed] });
+        await interaction.reply({ embeds: [embed], ephemeral: true });
         return;
       }
 
@@ -645,7 +616,7 @@ export function registerCommandHandler(client: Client) {
           .setFooter({ text: "Bizzies Study Suite • Deep Work Protocol" })
           .setTimestamp();
 
-        await interaction.reply({ embeds: [embed] });
+        await interaction.reply({ embeds: [embed], ephemeral: true });
         return;
       }
 
@@ -678,7 +649,7 @@ export function registerCommandHandler(client: Client) {
           .setFooter({ text: "Bizzies Study Suite • Deep Work Protocol" })
           .setTimestamp();
 
-        await interaction.reply({ embeds: [embed] });
+        await interaction.reply({ embeds: [embed], ephemeral: true });
         return;
       }
 
@@ -710,7 +681,7 @@ export function registerCommandHandler(client: Client) {
           )
           .setTimestamp();
 
-        await interaction.reply({ embeds: [embed] });
+        await interaction.reply({ embeds: [embed], ephemeral: true });
         return;
       }
 
@@ -742,7 +713,7 @@ export function registerCommandHandler(client: Client) {
           )
           .setTimestamp();
 
-        await interaction.reply({ embeds: [embed] });
+        await interaction.reply({ embeds: [embed], ephemeral: true });
         return;
       }
 
@@ -871,40 +842,6 @@ export function registerCommandHandler(client: Client) {
         return;
       }
 
-      if (customId === "modal_morning_checkin") {
-        const priorities = interaction.fields.getTextInputValue("checkin_priorities");
-        const notes = interaction.fields.getTextInputValue("checkin_notes") || undefined;
-
-        await saveMorningCheckin({
-          userId: interaction.user.id,
-          topPriorities: priorities,
-          notes
-        });
-
-        const embed = new EmbedBuilder()
-          .setColor(THEME.SUCCESS)
-          .setAuthor({
-            name: `Morning Commitment • ${interaction.user.username}`,
-            iconURL: interaction.user.displayAvatarURL()
-          })
-          .setTitle("🌅 Morning Check-In Logged!")
-          .setDescription(">>> Great start! Setting clear intentions is how Bizzies stay focused.")
-          .addFields({
-            name: "🎯 Top Priorities Today",
-            value: `>>> ${priorities}`,
-            inline: false
-          })
-          .setFooter({ text: "Use /task add to break these down into tracked tasks!" })
-          .setTimestamp();
-
-        if (notes) {
-          embed.addFields({ name: "📝 Context & Notes", value: notes });
-        }
-
-        await interaction.reply({ embeds: [embed] });
-        return;
-      }
-
       if (customId === "modal_night_checkin") {
         const accomplished = interaction.fields.getTextInputValue("checkin_accomplished");
         const incomplete = interaction.fields.getTextInputValue("checkin_incomplete") || undefined;
@@ -1012,7 +949,7 @@ export function registerCommandHandler(client: Client) {
           )
           .setTimestamp();
 
-        await interaction.reply({ embeds: [embed] });
+        await interaction.reply({ embeds: [embed], ephemeral: true });
         return;
       }
 
