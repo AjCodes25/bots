@@ -20,7 +20,11 @@ export interface StudySession {
   startedAt: Date;
   endsAt: Date;
   timeoutHandle: NodeJS.Timeout;
+  checkpointHandle?: NodeJS.Timeout;
+  ephemeralFollowUp?: (options: any) => Promise<any>;
 }
+
+const SEGMENT_MS = 14 * 60 * 1000; // Refresh token every 14m to stay within Discord's 15m limit
 
 export const activeStudySessions = new Map<string, StudySession>();
 
@@ -29,6 +33,7 @@ export function cancelStudySession(userId: string, recordElapsed: boolean = fals
   if (!existing) return false;
 
   clearTimeout(existing.timeoutHandle);
+  if (existing.checkpointHandle) clearTimeout(existing.checkpointHandle);
   activeStudySessions.delete(userId);
 
   if (recordElapsed) {
@@ -229,6 +234,41 @@ export function buildTimerCompletionPayload(params: {
   };
 }
 
+export function buildTimerCheckpointPayload(params: {
+  userId: string;
+  label: string;
+  elapsedMinutes: number;
+  remainingMinutes: number;
+  endsAtUnix: number;
+}): {
+  content: string;
+  embeds: EmbedBuilder[];
+  components: ActionRowBuilder<ButtonBuilder>[];
+} {
+  const embed = new EmbedBuilder()
+    .setColor(0x8B5CF6)
+    .setTitle("⏱️ 14-Minute Focus Checkpoint")
+    .setDescription(
+      `✅ **${params.elapsedMinutes}m** completed on **${params.label}**!\n` +
+      `⏳ **${params.remainingMinutes}m** remaining (ends <t:${params.endsAtUnix}:R>).\n\n` +
+      `Click **Continue Timer** below so your final **Focus Session Complete!** alert stays dismissible in this chat.`
+    );
+
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:continue_timer:${params.userId}`)
+      .setLabel("Continue Timer")
+      .setEmoji("▶️")
+      .setStyle(ButtonStyle.Primary)
+  );
+
+  return {
+    content: `<@${params.userId}>`,
+    embeds: [embed],
+    components: [row]
+  };
+}
+
 export async function deliverTimerAlert(params: {
   client: Client;
   userId: string;
@@ -236,50 +276,39 @@ export async function deliverTimerAlert(params: {
   payload: ReturnType<typeof buildTimerCompletionPayload>;
   ephemeralFollowUp?: (options: any) => Promise<any>;
 }): Promise<void> {
-  // 1. Try ephemeral ("Only you can see this • Dismiss message") followUp if within Discord's 15-min token window
+  // Strictly dismissible in the same channel (no public channel messages, no DMs)
   if (params.ephemeralFollowUp) {
     try {
       await params.ephemeralFollowUp({ ...params.payload, ephemeral: true });
       return;
     } catch {
-      // Token expired (>15m) or interaction unavailable — fall back to private DM
+      // Token expired (>15m) — user can click Refresh on their board to view the dismissible completion card
     }
   }
+}
 
-  // 2. Fall back to private DM
-  try {
-    const user = await params.client.users.fetch(params.userId).catch(() => null);
-    if (user) {
-      const dmSent = await user
-        .send(params.payload)
-        .then(() => true)
-        .catch(async () =>
-          user
-            .send({
-              content: params.payload.content,
-              embeds: params.payload.embeds,
-              components: params.payload.components
-            })
-            .then(() => true)
-            .catch(() => false)
-        );
-      if (dmSent) return;
-    }
-  } catch (err) {
-    console.error("Failed to deliver private DM timer alarm:", err);
+export function scheduleStudyCheckpoint(session: StudySession): void {
+  if (session.checkpointHandle) {
+    clearTimeout(session.checkpointHandle);
+    session.checkpointHandle = undefined;
   }
+  const remainingMs = session.endsAt.getTime() - Date.now();
+  if (remainingMs <= SEGMENT_MS || !session.ephemeralFollowUp) return;
 
-  // 3. Last-resort channel fallback if user has DMs closed
-  if (params.channelId) {
-    const channel = await params.client.channels.fetch(params.channelId).catch(() => null);
-    if (channel && channel.isSendable()) {
-      await channel
-        .send({
-          content: `🔔 <@${params.userId}> **Timer Complete!** *(Enable DMs from server members to receive private timer alerts.)*`
-        })
-        .catch(() => null);
-    }
-  }
+  session.checkpointHandle = setTimeout(async () => {
+    if (!activeStudySessions.has(session.userId) || !session.ephemeralFollowUp) return;
+    const now = Date.now();
+    const elapsedMinutes = Math.max(1, Math.round((now - session.startedAt.getTime()) / 60_000));
+    const remainingMinutes = Math.max(1, Math.ceil((session.endsAt.getTime() - now) / 60_000));
+    const checkpointPayload = buildTimerCheckpointPayload({
+      userId: session.userId,
+      label: session.label,
+      elapsedMinutes,
+      remainingMinutes,
+      endsAtUnix: Math.floor(session.endsAt.getTime() / 1000)
+    });
+    await session.ephemeralFollowUp({ ...checkpointPayload, ephemeral: true }).catch(() => null);
+  }, SEGMENT_MS);
 }
 
 export function startStudySession(params: {
@@ -304,6 +333,8 @@ export function startStudySession(params: {
     completed = true;
     clearTimeout(timeoutHandle);
     clearInterval(driftGuard);
+    const current = activeStudySessions.get(params.userId);
+    if (current?.checkpointHandle) clearTimeout(current.checkpointHandle);
     activeStudySessions.delete(params.userId);
 
     let currentStreak = 1;
@@ -340,7 +371,7 @@ export function startStudySession(params: {
       userId: params.userId,
       channelId: params.channelId,
       payload,
-      ephemeralFollowUp: durationMs < 14.5 * 60 * 1000 ? params.ephemeralFollowUp : undefined
+      ephemeralFollowUp: current?.ephemeralFollowUp ?? params.ephemeralFollowUp
     });
   };
 
@@ -359,7 +390,7 @@ export function startStudySession(params: {
     }
   }, 5000);
 
-  activeStudySessions.set(params.userId, {
+  const session: StudySession = {
     userId: params.userId,
     channelId: params.channelId,
     sessionType: params.sessionType,
@@ -368,8 +399,12 @@ export function startStudySession(params: {
     taskId: params.taskId,
     startedAt: new Date(now),
     endsAt,
-    timeoutHandle
-  });
+    timeoutHandle,
+    ephemeralFollowUp: params.ephemeralFollowUp
+  };
+
+  activeStudySessions.set(params.userId, session);
+  scheduleStudyCheckpoint(session);
 
   return { endsAt };
 }

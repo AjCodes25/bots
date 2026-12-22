@@ -34,10 +34,17 @@ import {
   getActiveOrPausedUserTimer,
   pauseTaskTimer,
   resumeTaskTimer,
-  stopTaskTimer
+  stopTaskTimer,
+  updateTaskTimerFollowUp
 } from "../bots/enzo/modules/taskTimerService.js";
 import { getUserTasks, completeTask, deleteTask, createTask, editTask } from "../modules/tasks/taskService.js";
-import { startStudySession, cancelStudySession } from "../modules/study/studyService.js";
+import {
+  startStudySession,
+  cancelStudySession,
+  activeStudySessions,
+  scheduleStudyCheckpoint,
+  buildTimerCompletionPayload
+} from "../modules/study/studyService.js";
 import { getGuildSettings, updateGuildSettings } from "../services/guildService.js";
 import { buildWelcomeEmbed, getWelcomeFiles } from "../modules/welcome/welcomeService.js";
 import { activeGuildPlayers, playNextTrack, stopMusic } from "../bots/jax/modules/musicService.js";
@@ -316,6 +323,52 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   if (customId === "btn:enzo:view_clock") {
     const { embed, components } = await buildLiveClockCard(userId, interaction.user.username);
     await interaction.reply({ embeds: [embed], components, ephemeral: true });
+    return true;
+  }
+
+  if (customId === "btn:enzo:continue_timer") {
+    const followUpFn = (opts: any) => interaction.followUp(opts);
+    const studySession = activeStudySessions.get(userId);
+    if (studySession) {
+      if (Date.now() >= studySession.endsAt.getTime()) {
+        const profile = await prisma.userProfile.findUnique({ where: { userId }, select: { currentStreak: true } }).catch(() => null);
+        const payload = buildTimerCompletionPayload({
+          userId,
+          label: studySession.label,
+          durationMinutes: studySession.durationMinutes,
+          isBreak: studySession.sessionType === "SHORT_BREAK" || studySession.sessionType === "LONG_BREAK",
+          taskId: studySession.taskId,
+          currentStreak: profile?.currentStreak ?? 1
+        });
+        await interaction.update({ ...payload, files: payload.files ?? [] });
+        return true;
+      }
+      studySession.ephemeralFollowUp = followUpFn;
+      scheduleStudyCheckpoint(studySession);
+      const remMins = Math.max(1, Math.ceil((studySession.endsAt.getTime() - Date.now()) / 60_000));
+      await interaction.update({
+        content: `✅ **Next segment active!** **${remMins}m** remaining on **${studySession.label}** — you'll get your dismissible alert right here when it finishes.`,
+        embeds: [],
+        components: []
+      });
+      return true;
+    }
+
+    const updatedTask = updateTaskTimerFollowUp(userId, followUpFn);
+    if (updatedTask) {
+      await interaction.update({
+        content: "✅ **Next segment active!** Your task timer is continuing — you'll get your dismissible alert right here when it finishes.",
+        embeds: [],
+        components: []
+      });
+      return true;
+    }
+
+    await interaction.update({
+      content: "⏱️ Your timer has already finished! Click **🔄 Refresh** on your board to view your status.",
+      embeds: [],
+      components: []
+    });
     return true;
   }
 
@@ -614,7 +667,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       channelId: interaction.channelId,
       sessionType: cfg.type,
       label,
-      durationMinutes: cfg.work
+      durationMinutes: cfg.work,
+      ephemeralFollowUp: opts => interaction.followUp(opts)
     });
 
     const { embed, components, files } = buildPomodoroStartedCard(
@@ -638,7 +692,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
         channelId: interaction.channelId,
         sessionType: "POMODORO",
         label: "25m Pomodoro Sprint",
-        durationMinutes: 25
+        durationMinutes: 25,
+        ephemeralFollowUp: opts => interaction.followUp(opts)
       });
 
       const { embed, components } = buildPomodoroStartedCard(
@@ -662,7 +717,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
         channelId: interaction.channelId,
         sessionType: "DEEP_STUDY",
         label: "50m Deep Study Block",
-        durationMinutes: 50
+        durationMinutes: 50,
+        ephemeralFollowUp: opts => interaction.followUp(opts)
       });
 
       const { embed, components } = buildPomodoroStartedCard(

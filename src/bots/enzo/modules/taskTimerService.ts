@@ -1,17 +1,67 @@
 import { prisma } from "../../../database/prisma.js";
 import type { Task, TimerSession } from "../../../generated/prisma/client.js";
 import { checkAndAwardMilestones } from "./milestoneService.js";
-import { buildTimerCompletionPayload, deliverTimerAlert } from "../../../modules/study/studyService.js";
+import { buildTimerCompletionPayload, buildTimerCheckpointPayload, deliverTimerAlert } from "../../../modules/study/studyService.js";
 import { Events, type Client } from "discord.js";
 
-const activeTaskTimerAlerts = new Map<string, NodeJS.Timeout>();
+const TASK_SEGMENT_MS = 14 * 60 * 1000;
+
+interface ActiveTaskAlert {
+  handle: NodeJS.Timeout;
+  guard: NodeJS.Timeout;
+  checkpointHandle?: NodeJS.Timeout;
+  endsAtMs: number;
+  label: string;
+  durationMinutes: number;
+  ephemeralFollowUp?: (options: any) => Promise<any>;
+}
+
+const activeTaskTimerAlerts = new Map<string, ActiveTaskAlert>();
 
 export function cancelTaskTimerAlert(userId: string): void {
-  const handle = activeTaskTimerAlerts.get(userId);
-  if (handle) {
-    clearTimeout(handle);
+  const alert = activeTaskTimerAlerts.get(userId);
+  if (alert) {
+    clearTimeout(alert.handle);
+    clearInterval(alert.guard);
+    if (alert.checkpointHandle) clearTimeout(alert.checkpointHandle);
     activeTaskTimerAlerts.delete(userId);
   }
+}
+
+function scheduleTaskCheckpoint(userId: string, alert: ActiveTaskAlert): void {
+  if (alert.checkpointHandle) {
+    clearTimeout(alert.checkpointHandle);
+    alert.checkpointHandle = undefined;
+  }
+  const remainingMs = alert.endsAtMs - Date.now();
+  if (remainingMs <= TASK_SEGMENT_MS || !alert.ephemeralFollowUp) return;
+
+  alert.checkpointHandle = setTimeout(async () => {
+    const current = activeTaskTimerAlerts.get(userId);
+    if (!current || !current.ephemeralFollowUp) return;
+    const remMs = Math.max(0, current.endsAtMs - Date.now());
+    const remainingMinutes = Math.max(1, Math.ceil(remMs / 60_000));
+    const elapsedMinutes = Math.max(1, current.durationMinutes - remainingMinutes);
+    const checkpointPayload = buildTimerCheckpointPayload({
+      userId,
+      label: current.label,
+      elapsedMinutes,
+      remainingMinutes,
+      endsAtUnix: Math.floor(current.endsAtMs / 1000)
+    });
+    await current.ephemeralFollowUp({ ...checkpointPayload, ephemeral: true }).catch(() => null);
+  }, TASK_SEGMENT_MS);
+}
+
+export function updateTaskTimerFollowUp(
+  userId: string,
+  ephemeralFollowUp: (options: any) => Promise<any>
+): boolean {
+  const alert = activeTaskTimerAlerts.get(userId);
+  if (!alert) return false;
+  alert.ephemeralFollowUp = ephemeralFollowUp;
+  scheduleTaskCheckpoint(userId, alert);
+  return true;
 }
 
 export function scheduleTaskTimerAlert(params: {
@@ -34,9 +84,9 @@ export function scheduleTaskTimerAlert(params: {
   const fireAlert = async () => {
     if (fired) return;
     fired = true;
-    clearTimeout(handle);
-    clearInterval(guard);
-    activeTaskTimerAlerts.delete(params.userId);
+    const current = activeTaskTimerAlerts.get(params.userId);
+    const followUp = current?.ephemeralFollowUp ?? params.ephemeralFollowUp;
+    cancelTaskTimerAlert(params.userId);
 
     const profile = await prisma.userProfile.findUnique({
       where: { userId: params.userId },
@@ -57,7 +107,7 @@ export function scheduleTaskTimerAlert(params: {
       userId: params.userId,
       channelId: params.channelId,
       payload,
-      ephemeralFollowUp: params.remainingMs < 14.5 * 60 * 1000 ? params.ephemeralFollowUp : undefined
+      ephemeralFollowUp: followUp
     });
   };
 
@@ -75,7 +125,16 @@ export function scheduleTaskTimerAlert(params: {
     }
   }, 5000);
 
-  activeTaskTimerAlerts.set(params.userId, handle);
+  const alert: ActiveTaskAlert = {
+    handle,
+    guard,
+    endsAtMs,
+    label: params.label,
+    durationMinutes: params.durationMinutes,
+    ephemeralFollowUp: params.ephemeralFollowUp
+  };
+  activeTaskTimerAlerts.set(params.userId, alert);
+  scheduleTaskCheckpoint(params.userId, alert);
 }
 
 /**
