@@ -56,6 +56,45 @@ export function scheduleTaskTimerAlert(params: {
   activeTaskTimerAlerts.set(params.userId, handle);
 }
 
+/**
+ * Reschedules any RUNNING task timers from the database after a bot restart/deploy.
+ */
+export async function initTaskTimerScheduler(client: Client): Promise<void> {
+  try {
+    const runningSessions = await prisma.timerSession.findMany({
+      where: { status: "RUNNING" },
+      include: { task: true }
+    });
+
+    for (const session of runningSessions) {
+      if (!session.taskId) continue;
+      const targetMinutes = session.task?.estimatedMinutes && session.task.estimatedMinutes > 0
+        ? session.task.estimatedMinutes
+        : 25;
+      const elapsedMs =
+        session.accumulatedSeconds * 1000 +
+        Math.max(0, Date.now() - session.lastResumedAt.getTime());
+      const remainingMs = Math.max(1000, targetMinutes * 60 * 1000 - elapsedMs);
+
+      scheduleTaskTimerAlert({
+        client,
+        userId: session.userId,
+        channelId: session.channelId,
+        taskId: session.taskId,
+        label: session.task?.title ?? session.label,
+        durationMinutes: targetMinutes,
+        remainingMs
+      });
+    }
+
+    if (runningSessions.length > 0) {
+      console.log(`⏱️ Rescheduled ${runningSessions.length} running task timer alert(s).`);
+    }
+  } catch (err) {
+    console.error("Failed to reschedule running task timers:", err);
+  }
+}
+
 export interface TaskTimerResult {
   session: TimerSession;
   task: Task;

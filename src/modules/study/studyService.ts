@@ -264,8 +264,13 @@ export function startStudySession(params: {
   const now = Date.now();
   const durationMs = params.durationMinutes * 60 * 1000;
   const endsAt = new Date(now + durationMs);
+  let completed = false;
 
-  const timeoutHandle = setTimeout(async () => {
+  const fireCompletion = async () => {
+    if (completed) return;
+    completed = true;
+    clearTimeout(timeoutHandle);
+    clearInterval(driftGuard);
     activeStudySessions.delete(params.userId);
 
     const isBreak = params.sessionType === "SHORT_BREAK" || params.sessionType === "LONG_BREAK";
@@ -308,7 +313,22 @@ export function startStudySession(params: {
     } catch (err) {
       console.error("Failed to deliver private DM study alarm:", err);
     }
+  };
+
+  const timeoutHandle = setTimeout(() => {
+    void fireCompletion();
   }, durationMs);
+
+  // Guard against setTimeout drift on long timers
+  const driftGuard = setInterval(() => {
+    if (!activeStudySessions.has(params.userId)) {
+      clearInterval(driftGuard);
+      return;
+    }
+    if (Date.now() >= endsAt.getTime()) {
+      void fireCompletion();
+    }
+  }, 5000);
 
   activeStudySessions.set(params.userId, {
     userId: params.userId,
