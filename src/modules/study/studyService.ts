@@ -129,16 +129,22 @@ export function buildTimerCompletionPayload(params: {
   durationMinutes: number;
   isBreak: boolean;
   taskId?: number | null;
+  currentStreak?: number;
 }): {
   content: string;
   embeds: EmbedBuilder[];
   components: ActionRowBuilder<ButtonBuilder>[];
   files?: Array<{ attachment: string; name: string }>;
 } {
-  const bellPath = path.join(process.cwd(), "assets", "sounds", "bell.wav");
-  const files = fs.existsSync(bellPath) ? [{ attachment: bellPath, name: "bell_alarm.wav" }] : [];
+  const bannerPath = path.join(process.cwd(), "assets", "images", "enzo_session_complete.png");
+  const hasBanner = fs.existsSync(bannerPath);
+  const files: Array<{ attachment: string; name: string }> = hasBanner
+    ? [{ attachment: bannerPath, name: "enzo_session_complete.png" }]
+    : [];
 
   if (params.isBreak) {
+    const bellPath = path.join(process.cwd(), "assets", "sounds", "bell.wav");
+    const breakFiles = fs.existsSync(bellPath) ? [{ attachment: bellPath, name: "bell_alarm.wav" }] : [];
     const embed = new EmbedBuilder()
       .setColor(THEME.PRIMARY)
       .setTitle("☕ Break Complete! Ready to Focus?")
@@ -167,85 +173,58 @@ export function buildTimerCompletionPayload(params: {
       content: `🔔 **DING DING DING!** 🔔 <@${params.userId}> **Your break is complete! Time to focus!**`,
       embeds: [embed],
       components: [row],
-      files
+      files: breakFiles
     };
   }
 
-  // Focus block completed: Warm Congratulation + 3 Dedicated Action Areas
-  const durationText = params.durationMinutes > 0 ? `${params.durationMinutes} minutes` : "focus sprint";
-
+  const streakDays = params.currentStreak ?? 1;
   const embed = new EmbedBuilder()
-    .setColor(THEME.SUCCESS)
-    .setTitle("🔔 ⏰ DING DING DING! 100% FOCUS TIME COMPLETE! 🏆")
-    .setDescription(
-      `>>> 🌟 **Outstanding focus, <@${params.userId}>!**\n` +
-      `You just crushed **${durationText}** of focused work on **"${params.label}"**!\n\n` +
-      `📌 **1. Did the work complete?**\n` +
-      `Mark your task as finished or keep it pending in your active list.\n\n` +
-      `➕ **2. Need to add more time?**\n` +
-      `Extend your session below to ride your flow momentum.\n\n` +
-      `⏹️ **3. Halt or take a break?**\n` +
-      `Hydrate, rest your eyes, or wrap up your session for today.`
-    )
-    .setFooter({ text: "Bizzies Focus Engine • 100% Focus Interval Reached" })
-    .setTimestamp();
+    .setColor(0xE879F9)
+    .setDescription(`🌱 Take a well-deserved break, or start a new session! :)`)
+    .addFields(
+      {
+        name: "🕒 Focus Time",
+        value: `**${params.durationMinutes} min**`,
+        inline: true
+      },
+      {
+        name: "📊 Session Streak",
+        value: `**${streakDays} ${streakDays === 1 ? "day" : "days"} 🔥**`,
+        inline: true
+      },
+      {
+        name: "⭐ Keep Going!",
+        value: "You're doing amazing!",
+        inline: true
+      }
+    );
 
-  // Row 1: Did the work complete?
-  const row1 = new ActionRowBuilder<ButtonBuilder>().addComponents(
+  if (hasBanner) {
+    embed.setImage("attachment://enzo_session_complete.png");
+  }
+
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
-      .setCustomId(params.taskId ? `btn:enzo:task_done_${params.taskId}` : `btn:enzo:task_done_picker`)
-      .setLabel("✅ Yes, Mark Task Done!")
-      .setStyle(ButtonStyle.Success),
+      .setCustomId(`btn:enzo:start_new_session`)
+      .setLabel("Start New Session")
+      .setEmoji("▶️")
+      .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
-      .setCustomId(`btn:enzo:task_in_progress`)
-      .setLabel("⏳ Still In Progress")
+      .setCustomId(`study_break_5_${params.userId}`)
+      .setLabel("Take a 5 min Break")
+      .setEmoji("☕")
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
-      .setCustomId(`btn:enzo:open_reflection`)
-      .setLabel("📝 Reflection Pop-up")
-      .setStyle(ButtonStyle.Primary)
-  );
-
-  // Row 2: Add time?
-  const row2 = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:add_time_5`)
-      .setLabel("➕ Add 5m")
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:add_time_10`)
-      .setLabel("➕ Add 10m")
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:add_time_25`)
-      .setLabel("🍅 Add 25m Sprint")
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:add_time_custom`)
-      .setLabel("⚙️ Add Custom Mins")
+      .setCustomId(`btn:enzo:view_stats`)
+      .setLabel("View Stats")
+      .setEmoji("📊")
       .setStyle(ButtonStyle.Secondary)
   );
 
-  // Row 3: Halt options
-  const row3 = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`study_break_5_${params.userId}`)
-      .setLabel("☕ Take 5m Break")
-      .setStyle(ButtonStyle.Success),
-    new ButtonBuilder()
-      .setCustomId(`study_break_15_${params.userId}`)
-      .setLabel("🌿 Take 15m Long Break")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:halt_session`)
-      .setLabel("⏹️ Halt & Stop Session")
-      .setStyle(ButtonStyle.Danger)
-  );
-
   return {
-    content: `🔔 **DING DING DING!** 🔔 <@${params.userId}> **YOUR FOCUS TIMER IS COMPLETE!** ⏰`,
+    content: `<@${params.userId}>`,
     embeds: [embed],
-    components: [row1, row2, row3],
+    components: [row],
     files
   };
 }
@@ -327,9 +306,10 @@ export function startStudySession(params: {
     clearInterval(driftGuard);
     activeStudySessions.delete(params.userId);
 
+    let currentStreak = 1;
     const isBreak = params.sessionType === "SHORT_BREAK" || params.sessionType === "LONG_BREAK";
     if (!isBreak && params.durationMinutes > 0) {
-      await prisma.userProfile.upsert({
+      const updatedProfile = await prisma.userProfile.upsert({
         where: { userId: params.userId },
         create: {
           userId: params.userId,
@@ -342,7 +322,8 @@ export function startStudySession(params: {
           dailyFocusMinutes: { increment: params.durationMinutes },
           weeklyFocusMinutes: { increment: params.durationMinutes }
         }
-      }).catch(console.error);
+      }).catch(() => null);
+      if (updatedProfile) currentStreak = updatedProfile.currentStreak;
     }
 
     const payload = buildTimerCompletionPayload({
@@ -350,7 +331,8 @@ export function startStudySession(params: {
       label: params.label,
       durationMinutes: params.durationMinutes,
       isBreak,
-      taskId: params.taskId
+      taskId: params.taskId,
+      currentStreak
     });
 
     await deliverTimerAlert({

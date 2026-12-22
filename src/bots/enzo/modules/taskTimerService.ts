@@ -38,12 +38,18 @@ export function scheduleTaskTimerAlert(params: {
     clearInterval(guard);
     activeTaskTimerAlerts.delete(params.userId);
 
+    const profile = await prisma.userProfile.findUnique({
+      where: { userId: params.userId },
+      select: { currentStreak: true }
+    }).catch(() => null);
+
     const payload = buildTimerCompletionPayload({
       userId: params.userId,
       label: params.label,
       durationMinutes: params.durationMinutes,
       isBreak: false,
-      taskId: params.taskId
+      taskId: params.taskId,
+      currentStreak: profile?.currentStreak ?? 1
     });
 
     await deliverTimerAlert({

@@ -23,7 +23,8 @@ import {
   createMusicVolumeModal,
   createModActionModal
 } from "../ui/modals/allModals.js";
-import { buildEnzoDashboard, upsertPublicTaskBoard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions, pendingPomodoroLabels } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, upsertPublicTaskBoard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildPomodoroPresetMenu, buildAddTasksDraftCard, draftTaskSessions, pendingPomodoroLabels } from "../ui/dashboards/enzoDashboard.js";
+import { calculateUserStats, buildDashboardEmbed } from "../modules/productivity/productivityService.js";
 import { buildPersonalNightCheckinCard, buildNightCheckinSummaryCard, upsertPublicNightCheckinSummary } from "../modules/checkins/nightCheckinScheduler.js";
 import { getTodayNightCheckinTasks, saveNightCheckin } from "../modules/checkins/checkinService.js";
 import { recordDailyTaskActivity } from "../modules/users/userService.js";
@@ -107,6 +108,20 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     await interaction.deferUpdate();
     const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
     await interaction.editReply({ embeds: [embed], components, files });
+    return true;
+  }
+
+  if (customId === "btn:enzo:start_new_session") {
+    const { embed, components, files } = buildPomodoroPresetMenu(userId, interaction.user.username);
+    await interaction.reply({ embeds: [embed], components, files, ephemeral: true });
+    return true;
+  }
+
+  if (customId === "btn:enzo:view_stats") {
+    await interaction.deferReply({ ephemeral: true });
+    const stats = await calculateUserStats(userId);
+    const embed = buildDashboardEmbed(interaction.user, stats);
+    await interaction.editReply({ embeds: [embed] });
     return true;
   }
 
