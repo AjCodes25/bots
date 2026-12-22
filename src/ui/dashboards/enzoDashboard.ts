@@ -485,14 +485,8 @@ export async function buildEnzoDashboard(
 const publicTaskBoardMessages = new Map<string, string>();
 const lastTodosPostedDayByGuild = new Map<string, string>();
 
-function messageBelongsToUserBoard(
-  msg: Message,
-  userId: string,
-  dayStartUtc: Date,
-  botUserId?: string
-): boolean {
+function messageHasUserBoardComponents(msg: Message, userId: string, botUserId?: string): boolean {
   if (botUserId && msg.author.id !== botUserId) return false;
-  if (msg.createdAt < dayStartUtc) return false;
   for (const row of msg.components) {
     if (!("components" in row)) continue;
     for (const comp of row.components) {
@@ -508,6 +502,69 @@ function messageBelongsToUserBoard(
     }
   }
   return false;
+}
+
+function messageBelongsToUserBoard(
+  msg: Message,
+  userId: string,
+  dayStartUtc: Date,
+  botUserId?: string
+): boolean {
+  if (msg.createdAt < dayStartUtc) return false;
+  return messageHasUserBoardComponents(msg, userId, botUserId);
+}
+
+/**
+ * Finds the user's latest public task board message in #to-dos (or fallback channel)
+ * so /findmytask can link directly to it without scrolling.
+ */
+export async function findUserPublicTaskBoardMessage(params: {
+  guild?: { channels: { cache: Map<string, any> } } | null;
+  fallbackChannel?: {
+    id: string;
+    isTextBased?: () => boolean;
+    messages?: { fetch: (options: any) => Promise<any> };
+  } | null;
+  userId: string;
+  botUserId?: string;
+}): Promise<Message | null> {
+  const { dayKey } = getProductivityDayInfo();
+  const candidates: Array<{
+    id: string;
+    messages?: { fetch: (options: any) => Promise<any> };
+  }> = [];
+
+  if (params.guild) {
+    const todosCh = Array.from(params.guild.channels.cache.values()).find(
+      (c: any) =>
+        c.isTextBased?.() &&
+        typeof c.name === "string" &&
+        (c.name.toLowerCase().includes("to-do") || c.name.toLowerCase().includes("todos"))
+    );
+    if (todosCh) candidates.push(todosCh);
+  }
+  if (params.fallbackChannel && !candidates.some(c => c.id === params.fallbackChannel!.id)) {
+    candidates.push(params.fallbackChannel);
+  }
+
+  for (const ch of candidates) {
+    if (!ch.messages) continue;
+    const cachedId = publicTaskBoardMessages.get(`${ch.id}:${params.userId}:${dayKey}`);
+    if (cachedId) {
+      const cached = (await ch.messages.fetch(cachedId).catch(() => null)) as Message | null;
+      if (cached) return cached;
+    }
+
+    const recent = await ch.messages.fetch({ limit: 100 }).catch(() => null);
+    if (recent && typeof recent.find === "function") {
+      const found = recent.find((m: Message) =>
+        messageHasUserBoardComponents(m, params.userId, params.botUserId)
+      ) as Message | undefined;
+      if (found) return found;
+    }
+  }
+
+  return null;
 }
 
 /**
