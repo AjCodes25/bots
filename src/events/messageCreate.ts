@@ -3,6 +3,7 @@ import { processMessageForSpam } from "../modules/antispam/antiSpamService.js";
 import { enforceTemplateOnMessage } from "../bots/ivy/modules/templateEnforcer.js";
 import { handleIvyDirectMessage, handleIvyMentionReport } from "../bots/ivy/modules/reportService.js";
 import { handleIvyGeneralChat } from "../bots/ivy/modules/chatAndIcebreakerService.js";
+import { handleListedSitesBumpMessage } from "../bots/ivy/modules/bumpReminderService.js";
 
 const HIGH_COMPLETION_REACTIONS = ["👏", "♥️", "✅"];
 const LEADERBOARD_REACTIONS = ["🏆", "👏", "♥️", "✅"];
@@ -49,6 +50,9 @@ export function registerMessageCreateEvent(client: Client) {
           await message.react(pickRandom(LEADERBOARD_REACTIONS)).catch(() => null);
         }
       }
+
+      // Track DISBOARD & A.I /bump messages in #listed-sites for bump reminders
+      await handleListedSitesBumpMessage(message);
 
       // 0. Handle Ivy DM complaints/feedback, @Ivy @user reports, and #general chat
       if (await handleIvyDirectMessage(message)) return;

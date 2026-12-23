@@ -16,6 +16,7 @@ import { initWeeklyLeaderboardScheduler } from "./modules/community/weeklyLeader
 import { initTaskTimerScheduler } from "./bots/enzo/modules/taskTimerService.js";
 import { checkDailyBirthdays } from "./bots/ivy/modules/birthdayService.js";
 import { initIvyIcebreakerScheduler } from "./bots/ivy/modules/chatAndIcebreakerService.js";
+import { initIvyBumpReminderScheduler } from "./bots/ivy/modules/bumpReminderService.js";
 
 // Tokens
 const enzoToken = process.env.ENZO_TOKEN || process.env.DISCORD_TOKEN;
@@ -121,6 +122,7 @@ async function startBot() {
         console.log(`🛡️ Bot 02 (Ivy - Moderation & Community): ONLINE [${ivyClient.user?.tag}]`);
         anyOnline = true;
         initIvyIcebreakerScheduler(ivyClient);
+        void initIvyBumpReminderScheduler(ivyClient);
       } catch (err: any) {
         console.error(`❌ Bot 02 (Ivy) Failed to login: ${err.message}. Please check IVY_TOKEN in .env!`);
       }
