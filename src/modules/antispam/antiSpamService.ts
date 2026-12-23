@@ -28,36 +28,109 @@ setInterval(() => {
 }, 60_000);
 
 const DISCORD_INVITE_REGEX =
-  /(?:https?:\/\/)?(?:www\.)?(?:discord\.(?:gg|io|me|li)|discord(?:app)?\.com\/invite)\/([a-zA-Z0-9\-]+)/i;
+  /(?:https?:\/\/)?(?:www\.)?(?:d\s*i\s*s\s*c\s*o\s*r\s*d\s*\.\s*(?:g\s*g|i\s*o|m\s*e|l\s*i)|d\s*i\s*s\s*c\s*o\s*r\s*d\s*(?:a\s*p\s*p)?\s*\.\s*c\s*o\s*m\s*\/\s*i\s*n\s*v\s*i\s*t\s*e)\s*\/\s*[a-zA-Z0-9\-]+/i;
 
-const URL_REGEX = /(?:https?:\/\/|www\.)[^\s<>]+/i;
+const URL_REGEX = /(?:https?:\/\/|www\.)[^\s<>()]+/gi;
+const BARE_DOMAIN_REGEX =
+  /\b([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|io|app|ai|dev|co|net|org|xyz|me|gg|ly|store|shop|online|site|club|tech|info|biz|cc|to|tv|fm|vc|so|us|uk|in))(?=\/|\b)/gi;
 
-const PROMO_DOMAIN_REGEX =
-  /(?:https?:\/\/)?(?:www\.)?(?:apps\.apple\.com|play\.google\.com|gumroad\.com|patreon\.com|stan\.store|linktr\.ee|beacons\.ai|ko-fi\.com|buymeacoffee\.com|t\.me|chat\.whatsapp\.com|wa\.me|producthunt\.com|kickstarter\.com|indiegogo\.com)\b/i;
+const SAFE_STUDY_DOMAINS = new Set([
+  "discord.com",
+  "discordapp.com",
+  "cdn.discordapp.com",
+  "media.discordapp.net",
+  "tenor.com",
+  "media.tenor.com",
+  "giphy.com",
+  "media.giphy.com",
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "youtu.be",
+  "github.com",
+  "gist.github.com",
+  "wikipedia.org",
+  "en.wikipedia.org",
+  "docs.google.com",
+  "drive.google.com",
+  "sheets.google.com",
+  "slides.google.com",
+  "scholar.google.com",
+  "notion.so",
+  "notion.site",
+  "figma.com",
+  "www.figma.com",
+  "stackoverflow.com",
+  "developer.mozilla.org",
+  "khanacademy.org",
+  "www.khanacademy.org",
+  "coursera.org",
+  "www.coursera.org",
+  "edx.org",
+  "www.edx.org",
+  "arxiv.org",
+  "quizlet.com",
+  "ankiweb.net",
+  "pomofocus.io",
+  "open.spotify.com",
+  "spotify.com"
+]);
 
 const PROMO_INTENT_REGEX =
-  /\b(?:i\s+(?:have\s+)?(?:built|build|made|created|launched)|i've\s+(?:built|made|created|launched)|my\s+(?:app|website|site|tool|saas|product|startup|project|channel|server|newsletter|course|community|instagram|tiktok|youtube)|check\s+out\s+(?:my|this|our)|try\s+(?:my|our)\s+(?:app|tool|site|product)|download\s+(?:my|our)|join\s+(?:my|our)\s+(?:server|community|group|channel|discord)|follow\s+(?:my|me\s+on)|subscribe\s+to\s+my|promo\s*code|discount\s*code|use\s+(?:my\s+)?code|referral|waitlist|dm\s+me\s+(?:for|to\s+buy)|link\s+in\s+bio)\b/i;
+  /\b(?:i\s+(?:have\s+)?(?:built|build|made|created|launched)|i've\s+(?:built|made|created|launched)|my\s+(?:app|website|site|tool|saas|product|startup|project|channel|server|newsletter|course|community|instagram|tiktok|youtube|business|agency)|check\s+out\s+(?:my|our)|try\s+(?:my|our)\s+(?:app|tool|site|product)|download\s+(?:my|our)|join\s+(?:my|our)\s+(?:server|community|group|channel|discord|telegram|whatsapp)|follow\s+(?:my|me\s+on)|subscribe\s+to\s+my|promo\s*code|discount\s*code|use\s+(?:my\s+)?code|referral|waitlist|dm\s+me\s+(?:for|to\s+buy)|link\s+in\s+bio)\b/i;
 
-function detectPromotion(content: string): string | null {
+const SCAM_OR_SOLICITATION_REGEX =
+  /\b(?:free\s+(?:discord\s+)?nitro|steam\s+gift|crypto\s+(?:airdrop|giveaway|signals?)|forex\s+signals?|guaranteed\s+profit|dm\s+me\s+for\s+(?:pricing|services|promo|collab|work|money)|onlyfans|whatsapp\s+me|telegram\s+me|check\s+out\s+my\s+(?:app|channel|server|product|website)|download\s+my\s+app|join\s+my\s+(?:server|discord|telegram))\b/i;
+
+function normalizeText(input: string): string {
+  // Strip zero-width / invisible characters commonly used to bypass filters
+  return input.replace(/[\u200B-\u200D\uFEFF\u2060]/g, "");
+}
+
+function extractHost(rawUrlOrDomain: string): string | null {
+  try {
+    const withScheme = /^https?:\/\//i.test(rawUrlOrDomain)
+      ? rawUrlOrDomain
+      : `https://${rawUrlOrDomain}`;
+    return new URL(withScheme).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function isSafeDomain(host: string): boolean {
+  if (SAFE_STUDY_DOMAINS.has(host)) return true;
+  const cleanHost = host.replace(/^www\./, "");
+  return SAFE_STUDY_DOMAINS.has(cleanHost);
+}
+
+function detectPromotionOrUnsafeLink(rawContent: string): string | null {
+  const content = normalizeText(rawContent);
   if (!content) return null;
 
-  if (PROMO_DOMAIN_REGEX.test(content)) {
-    return "Unauthorized self-promotion / store or invite link";
+  if (SCAM_OR_SOLICITATION_REGEX.test(content)) {
+    return "Unauthorized self-promotion or scam solicitation";
   }
 
-  const hasUrl = URL_REGEX.test(content);
+  const urls = content.match(URL_REGEX) ?? [];
+  const bareDomains = content.match(BARE_DOMAIN_REGEX) ?? [];
+  const allLinkCandidates = [...urls, ...bareDomains];
+
   const hasPromoIntent = PROMO_INTENT_REGEX.test(content);
 
-  if (hasUrl && hasPromoIntent) {
-    return "Unauthorized self-promotion link";
-  }
+  for (const candidate of allLinkCandidates) {
+    const host = extractHost(candidate);
+    if (!host) continue;
 
-  if (
-    /\b(?:check\s+out\s+my\s+(?:app|channel|server|product|website)|download\s+my\s+app|join\s+my\s+(?:server|discord|telegram)|dm\s+me\s+for\s+(?:pricing|services|promo))\b/i.test(
-      content
-    )
-  ) {
-    return "Unauthorized self-promotion";
+    // Even allowlisted domains (e.g. YouTube) are blocked if paired with explicit self-promo
+    if (hasPromoIntent) {
+      return `Unauthorized self-promotion link (${host})`;
+    }
+
+    // Any non-allowlisted external link/domain is blocked by default
+    if (!isSafeDomain(host)) {
+      return `Unauthorized external link (${host})`;
+    }
   }
 
   return null;
@@ -171,14 +244,16 @@ export async function processMessageForSpam(message: Message): Promise<boolean> 
 
   let violationReason: string | null = null;
 
-  // 1. Check Discord Invite Links
-  if (settings.blockInvites && DISCORD_INVITE_REGEX.test(message.content)) {
+  const normalizedContent = normalizeText(message.content);
+
+  // 1. Check Discord Invite Links (including obfuscated/spaced invites)
+  if (settings.blockInvites && DISCORD_INVITE_REGEX.test(normalizedContent)) {
     violationReason = "Posting unauthorized Discord invite links";
   }
 
-  // 1b. Check Self-Promotion & Promo Links
+  // 1b. Check Self-Promotion, Scam Solicitations & Unauthorized External Links
   if (!violationReason) {
-    violationReason = detectPromotion(message.content);
+    violationReason = detectPromotionOrUnsafeLink(normalizedContent);
   }
 
   // 2. Check Mention Spam
@@ -237,14 +312,30 @@ async function handleSpamViolation(
   // 1. Delete offending message
   await message.delete().catch(() => null);
 
-  // 2. Execute configured punishment
+  // 2. Execute configured punishment (escalate repeat offenders within 24h)
+  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const recentWarnings = await prisma.warning
+    .count({
+      where: {
+        guildId: guild.id,
+        userId: member.id,
+        createdAt: { gte: oneDayAgo }
+      }
+    })
+    .catch(() => 0);
+
   if (settings.spamAction === "timeout") {
     if (member.moderatable) {
-      const timeoutMs = settings.timeoutDurationMinutes * 60 * 1000;
+      const multiplier = recentWarnings >= 2 ? 12 : recentWarnings === 1 ? 3 : 1;
+      const effectiveMinutes = Math.min(settings.timeoutDurationMinutes * multiplier, 24 * 60);
+      const timeoutMs = effectiveMinutes * 60 * 1000;
       await member
         .timeout(timeoutMs, `Anti-Spam: ${reason}`)
         .then(() => {
-          actionTaken = `Timed out for ${settings.timeoutDurationMinutes}m`;
+          actionTaken =
+            recentWarnings >= 1
+              ? `Escalated timeout (${effectiveMinutes}m)`
+              : `Timed out for ${effectiveMinutes}m`;
         })
         .catch((err: unknown) => {
           console.error(`Failed to timeout member ${member.id}:`, err);
