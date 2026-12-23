@@ -30,6 +30,39 @@ setInterval(() => {
 const DISCORD_INVITE_REGEX =
   /(?:https?:\/\/)?(?:www\.)?(?:discord\.(?:gg|io|me|li)|discord(?:app)?\.com\/invite)\/([a-zA-Z0-9\-]+)/i;
 
+const URL_REGEX = /(?:https?:\/\/|www\.)[^\s<>]+/i;
+
+const PROMO_DOMAIN_REGEX =
+  /(?:https?:\/\/)?(?:www\.)?(?:apps\.apple\.com|play\.google\.com|gumroad\.com|patreon\.com|stan\.store|linktr\.ee|beacons\.ai|ko-fi\.com|buymeacoffee\.com|t\.me|chat\.whatsapp\.com|wa\.me|producthunt\.com|kickstarter\.com|indiegogo\.com)\b/i;
+
+const PROMO_INTENT_REGEX =
+  /\b(?:i\s+(?:have\s+)?(?:built|build|made|created|launched)|i've\s+(?:built|made|created|launched)|my\s+(?:app|website|site|tool|saas|product|startup|project|channel|server|newsletter|course|community|instagram|tiktok|youtube)|check\s+out\s+(?:my|this|our)|try\s+(?:my|our)\s+(?:app|tool|site|product)|download\s+(?:my|our)|join\s+(?:my|our)\s+(?:server|community|group|channel|discord)|follow\s+(?:my|me\s+on)|subscribe\s+to\s+my|promo\s*code|discount\s*code|use\s+(?:my\s+)?code|referral|waitlist|dm\s+me\s+(?:for|to\s+buy)|link\s+in\s+bio)\b/i;
+
+function detectPromotion(content: string): string | null {
+  if (!content) return null;
+
+  if (PROMO_DOMAIN_REGEX.test(content)) {
+    return "Unauthorized self-promotion / store or invite link";
+  }
+
+  const hasUrl = URL_REGEX.test(content);
+  const hasPromoIntent = PROMO_INTENT_REGEX.test(content);
+
+  if (hasUrl && hasPromoIntent) {
+    return "Unauthorized self-promotion link";
+  }
+
+  if (
+    /\b(?:check\s+out\s+my\s+(?:app|channel|server|product|website)|download\s+my\s+app|join\s+my\s+(?:server|discord|telegram)|dm\s+me\s+for\s+(?:pricing|services|promo))\b/i.test(
+      content
+    )
+  ) {
+    return "Unauthorized self-promotion";
+  }
+
+  return null;
+}
+
 export async function addWhitelist(
   guildId: string,
   targetId: string,
@@ -141,6 +174,11 @@ export async function processMessageForSpam(message: Message): Promise<boolean> 
   // 1. Check Discord Invite Links
   if (settings.blockInvites && DISCORD_INVITE_REGEX.test(message.content)) {
     violationReason = "Posting unauthorized Discord invite links";
+  }
+
+  // 1b. Check Self-Promotion & Promo Links
+  if (!violationReason) {
+    violationReason = detectPromotion(message.content);
   }
 
   // 2. Check Mention Spam

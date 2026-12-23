@@ -54,12 +54,18 @@ export function registerMessageCreateEvent(client: Client) {
       // Track DISBOARD & A.I /bump messages in #listed-sites for bump reminders
       await handleListedSitesBumpMessage(message);
 
-      // 0. Handle Ivy DM complaints/feedback, @Ivy @user reports, and #general chat
+      // 0. Handle Ivy DM complaints/feedback and @Ivy @user reports
       if (await handleIvyDirectMessage(message)) return;
       if (await handleIvyMentionReport(message)) return;
+
+      // 1. Anti-spam & anti-promotion inspection (runs before #general chat & template checks)
+      const violatedSpam = await processMessageForSpam(message);
+      if (violatedSpam) return;
+
+      // 2. Handle #general casual chat
       if (await handleIvyGeneralChat(message)) return;
 
-      // 1. Check template enforcement in designated channels
+      // 3. Check template enforcement in designated channels
       const violatedTemplate = await enforceTemplateOnMessage(message);
       if (violatedTemplate) return;
 
@@ -79,9 +85,6 @@ export function registerMessageCreateEvent(client: Client) {
           await message.react("♥️").catch(() => null);
         }
       }
-
-      // 2. Anti-spam inspection
-      await processMessageForSpam(message);
     } catch (error) {
       console.error("Error processing message:", error);
     }
