@@ -89,5 +89,18 @@ export function registerMessageCreateEvent(client: Client) {
       console.error("Error processing message:", error);
     }
   });
+
+  // Also inspect edited messages so spammers cannot bypass filters by editing links in later
+  client.on(Events.MessageUpdate, async (_oldMessage, newMessage) => {
+    try {
+      const fullMessage = newMessage.partial
+        ? await newMessage.fetch().catch(() => null)
+        : newMessage;
+      if (!fullMessage) return;
+      await processMessageForSpam(fullMessage, { isEdit: true });
+    } catch (error) {
+      console.error("Error processing edited message:", error);
+    }
+  });
 }
 

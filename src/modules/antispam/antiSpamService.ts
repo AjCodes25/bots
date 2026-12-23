@@ -77,14 +77,46 @@ const SAFE_STUDY_DOMAINS = new Set([
 ]);
 
 const PROMO_INTENT_REGEX =
-  /\b(?:i\s+(?:have\s+)?(?:built|build|made|created|launched)|i've\s+(?:built|made|created|launched)|my\s+(?:app|website|site|tool|saas|product|startup|project|channel|server|newsletter|course|community|instagram|tiktok|youtube|business|agency)|check\s+out\s+(?:my|our)|try\s+(?:my|our)\s+(?:app|tool|site|product)|download\s+(?:my|our)|join\s+(?:my|our)\s+(?:server|community|group|channel|discord|telegram|whatsapp)|follow\s+(?:my|me\s+on)|subscribe\s+to\s+my|promo\s*code|discount\s*code|use\s+(?:my\s+)?code|referral|waitlist|dm\s+me\s+(?:for|to\s+buy)|link\s+in\s+bio)\b/i;
+  /\b(?:i\s+(?:have\s+)?(?:built|build|made|created|launched)|i've\s+(?:built|made|created|launched)|my\s+(?:app|website|site|tool|saas|product|startup|project|channel|server|newsletter|course|community|instagram|insta|ig|tiktok|youtube|yt|twitter|business|agency)|check\s+out\s+(?:my|our)|try\s+(?:my|our)\s+(?:app|tool|site|product)|download\s+(?:my|our)|join\s+(?:my|our)\s+(?:server|community|group|channel|discord|telegram|whatsapp)|follow\s+(?:my|me\s+on)|sub(?:scribe)?\s+to\s+my|promo\s*code|discount\s*code|use\s+(?:my\s+)?code|referral|waitlist|dm\s+me\s+(?:for|to\s+buy)|link\s+in\s+bio|check\s+my\s+bio)\b/i;
 
 const SCAM_OR_SOLICITATION_REGEX =
-  /\b(?:free\s+(?:discord\s+)?nitro|steam\s+gift|crypto\s+(?:airdrop|giveaway|signals?)|forex\s+signals?|guaranteed\s+profit|dm\s+me\s+for\s+(?:pricing|services|promo|collab|work|money)|onlyfans|whatsapp\s+me|telegram\s+me|check\s+out\s+my\s+(?:app|channel|server|product|website)|download\s+my\s+app|join\s+my\s+(?:server|discord|telegram))\b/i;
+  /\b(?:free\s+(?:discord\s+)?nitro|steam\s+gift|crypto\s+(?:airdrop|giveaway|signals?)|forex\s+signals?|guaranteed\s+profit|dm\s+me\s+for\s+(?:pricing|services|promo|collab|work|money|link|access)|onlyfans|whatsapp\s+me|telegram\s+me|check\s+out\s+my\s+(?:app|channel|server|product|website)|download\s+my\s+app|join\s+my\s+(?:server|discord|telegram)|search\s+(?:for\s+)?.{1,40}\s+on\s+(?:the\s+)?(?:app\s*store|play\s*store|google\s*play)|available\s+on\s+(?:ios|android|app\s*store|play\s*store)|(?:looking\s+for|need)\s+(?:beta\s+)?testers\s+for\s+my|follow\s+my\s+(?:ig|insta|instagram|tiktok|twitter|x|yt|youtube)|sub\s+to\s+my\s+(?:channel|yt|youtube))\b/i;
 
 function normalizeText(input: string): string {
-  // Strip zero-width / invisible characters commonly used to bypass filters
-  return input.replace(/[\u200B-\u200D\uFEFF\u2060]/g, "");
+  // Normalize compatibility Unicode (fullwidth chars, lookalikes), strip zero-width chars,
+  // and re-fang common obfuscated URL patterns like hxxps://, example[.]com, discord(dot)gg
+  return input
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200D\uFEFF\u2060]/g, "")
+    .replace(/\bhxxps?:\/\//gi, m => (m.toLowerCase().startsWith("hxxps") ? "https://" : "http://"))
+    .replace(/\[\.\]|\(\.\)|\[\s*dot\s*\]|\(\s*dot\s*\)/gi, ".")
+    .replace(/\[:\]|\(\:\)/g, ":");
+}
+
+function extractInspectableText(message: Message): string {
+  const parts: string[] = [];
+  if (message.content) parts.push(message.content);
+
+  for (const embed of message.embeds) {
+    if (embed.url) parts.push(embed.url);
+    if (embed.title) parts.push(embed.title);
+    if (embed.description) parts.push(embed.description);
+  }
+
+  // Forwarded messages (Discord message snapshots)
+  const snapshots = (message as unknown as { messageSnapshots?: Map<string, { content?: string; embeds?: Array<{ url?: string; title?: string; description?: string }> }> }).messageSnapshots;
+  if (snapshots && typeof snapshots.values === "function") {
+    for (const snap of snapshots.values()) {
+      if (snap.content) parts.push(snap.content);
+      for (const embed of snap.embeds ?? []) {
+        if (embed.url) parts.push(embed.url);
+        if (embed.title) parts.push(embed.title);
+        if (embed.description) parts.push(embed.description);
+      }
+    }
+  }
+
+  return parts.join("\n");
 }
 
 function extractHost(rawUrlOrDomain: string): string | null {
@@ -104,7 +136,7 @@ function isSafeDomain(host: string): boolean {
   return SAFE_STUDY_DOMAINS.has(cleanHost);
 }
 
-function detectPromotionOrUnsafeLink(rawContent: string): string | null {
+function detectPromotionOrUnsafeLink(rawContent: string, isNewMember = false): string | null {
   const content = normalizeText(rawContent);
   if (!content) return null;
 
@@ -121,6 +153,11 @@ function detectPromotionOrUnsafeLink(rawContent: string): string | null {
   for (const candidate of allLinkCandidates) {
     const host = extractHost(candidate);
     if (!host) continue;
+
+    // New accounts (<24h in server) are not allowed to post any external links
+    if (isNewMember && host !== "discord.com" && host !== "discordapp.com") {
+      return `New-member external link restriction (${host})`;
+    }
 
     // Even allowlisted domains (e.g. YouTube) are blocked if paired with explicit self-promo
     if (hasPromoIntent) {
@@ -186,7 +223,10 @@ export async function clearUserWarnings(guildId: string, userId: string) {
   });
 }
 
-export async function processMessageForSpam(message: Message): Promise<boolean> {
+export async function processMessageForSpam(
+  message: Message,
+  options: { isEdit?: boolean } = {}
+): Promise<boolean> {
   // Ignore bots, system messages, webhooks, or DMs
   if (message.author.bot || !message.guild || !message.member) {
     return false;
@@ -209,10 +249,13 @@ export async function processMessageForSpam(message: Message): Promise<boolean> 
     return false;
   }
 
-  // Check whitelists (channels & roles)
+  // Check whitelists (channels, parent channel for threads, & roles)
   const whitelists = await getWhitelists(guildId);
+  const parentId = message.channel.isThread() ? message.channel.parentId : null;
   const isChannelWhitelisted = whitelists.some(
-    w => w.targetType === "CHANNEL" && w.targetId === message.channel.id
+    w =>
+      w.targetType === "CHANNEL" &&
+      (w.targetId === message.channel.id || (parentId !== null && w.targetId === parentId))
   );
   if (isChannelWhitelisted) {
     return false;
@@ -226,6 +269,9 @@ export async function processMessageForSpam(message: Message): Promise<boolean> 
   }
 
   const now = Date.now();
+  const isNewMember =
+    typeof member.joinedTimestamp === "number" && now - member.joinedTimestamp < 24 * 60 * 60 * 1000;
+
   const userKey = `${guildId}:${message.author.id}`;
   let record = userHistory.get(userKey);
 
@@ -238,13 +284,15 @@ export async function processMessageForSpam(message: Message): Promise<boolean> 
     userHistory.set(userKey, record);
   }
 
-  record.timestamps.push(now);
-  const windowMs = settings.spamWindowSeconds * 1000;
-  record.timestamps = record.timestamps.filter(ts => now - ts <= windowMs);
+  if (!options.isEdit) {
+    record.timestamps.push(now);
+    const windowMs = settings.spamWindowSeconds * 1000;
+    record.timestamps = record.timestamps.filter(ts => now - ts <= windowMs);
+  }
 
   let violationReason: string | null = null;
 
-  const normalizedContent = normalizeText(message.content);
+  const normalizedContent = normalizeText(extractInspectableText(message));
 
   // 1. Check Discord Invite Links (including obfuscated/spaced invites)
   if (settings.blockInvites && DISCORD_INVITE_REGEX.test(normalizedContent)) {
@@ -253,7 +301,7 @@ export async function processMessageForSpam(message: Message): Promise<boolean> 
 
   // 1b. Check Self-Promotion, Scam Solicitations & Unauthorized External Links
   if (!violationReason) {
-    violationReason = detectPromotionOrUnsafeLink(normalizedContent);
+    violationReason = detectPromotionOrUnsafeLink(normalizedContent, isNewMember);
   }
 
   // 2. Check Mention Spam
@@ -268,13 +316,13 @@ export async function processMessageForSpam(message: Message): Promise<boolean> 
     }
   }
 
-  // 3. Check Duplicate Messages
-  if (!violationReason && message.content.trim().length > 3) {
-    const normalizedContent = message.content.trim().toLowerCase();
-    if (record.lastContent === normalizedContent) {
+  // 3. Check Duplicate Messages (new messages only)
+  if (!options.isEdit && !violationReason && message.content.trim().length > 3) {
+    const normalizedForDup = message.content.trim().toLowerCase();
+    if (record.lastContent === normalizedForDup) {
       record.duplicateCount += 1;
     } else {
-      record.lastContent = normalizedContent;
+      record.lastContent = normalizedForDup;
       record.duplicateCount = 1;
     }
 
@@ -283,8 +331,8 @@ export async function processMessageForSpam(message: Message): Promise<boolean> 
     }
   }
 
-  // 4. Check Fast Message Flooding
-  if (!violationReason) {
+  // 4. Check Fast Message Flooding (new messages only)
+  if (!options.isEdit && !violationReason) {
     if (record.timestamps.length > settings.maxMessagesPerWindow) {
       violationReason = `Message flooding (${record.timestamps.length} messages in ${settings.spamWindowSeconds}s)`;
     }
