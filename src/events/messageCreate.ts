@@ -1,5 +1,5 @@
 import { Client, Events, type Message } from "discord.js";
-import { processMessageForSpam } from "../modules/antispam/antiSpamService.js";
+import { processMessageForSpam, processThreadForSpam } from "../modules/antispam/antiSpamService.js";
 import { enforceTemplateOnMessage } from "../bots/ivy/modules/templateEnforcer.js";
 import { handleIvyDirectMessage, handleIvyMentionReport } from "../bots/ivy/modules/reportService.js";
 import { handleIvyGeneralChat } from "../bots/ivy/modules/chatAndIcebreakerService.js";
@@ -100,6 +100,15 @@ export function registerMessageCreateEvent(client: Client) {
       await processMessageForSpam(fullMessage, { isEdit: true });
     } catch (error) {
       console.error("Error processing edited message:", error);
+    }
+  });
+
+  // Inspect newly created thread titles for invites/promotion
+  client.on(Events.ThreadCreate, async thread => {
+    try {
+      await processThreadForSpam(thread);
+    } catch (error) {
+      console.error("Error processing thread creation:", error);
     }
   });
 }

@@ -1,6 +1,7 @@
 import {
   EmbedBuilder,
   PermissionFlagsBits,
+  type AnyThreadChannel,
   type Message,
   type GuildTextBasedChannel
 } from "discord.js";
@@ -10,8 +11,10 @@ import { THEME } from "../../utils/theme.js";
 
 interface UserSpamRecord {
   lastContent: string;
+  lastChannelId: string;
   duplicateCount: number;
   timestamps: number[];
+  recentChannels: Array<{ channelId: string; ts: number }>;
 }
 
 const userHistory = new Map<string, UserSpamRecord>();
@@ -80,7 +83,7 @@ const PROMO_INTENT_REGEX =
   /\b(?:i\s+(?:have\s+)?(?:built|build|made|created|launched)|i've\s+(?:built|made|created|launched)|my\s+(?:app|website|site|tool|saas|product|startup|project|channel|server|newsletter|course|community|instagram|insta|ig|tiktok|youtube|yt|twitter|business|agency)|check\s+out\s+(?:my|our)|try\s+(?:my|our)\s+(?:app|tool|site|product)|download\s+(?:my|our)|join\s+(?:my|our)\s+(?:server|community|group|channel|discord|telegram|whatsapp)|follow\s+(?:my|me\s+on)|sub(?:scribe)?\s+to\s+my|promo\s*code|discount\s*code|use\s+(?:my\s+)?code|referral|waitlist|dm\s+me\s+(?:for|to\s+buy)|link\s+in\s+bio|check\s+my\s+bio)\b/i;
 
 const SCAM_OR_SOLICITATION_REGEX =
-  /\b(?:free\s+(?:discord\s+)?nitro|steam\s+gift|crypto\s+(?:airdrop|giveaway|signals?)|forex\s+signals?|guaranteed\s+profit|dm\s+me\s+for\s+(?:pricing|services|promo|collab|work|money|link|access)|onlyfans|whatsapp\s+me|telegram\s+me|check\s+out\s+my\s+(?:app|channel|server|product|website)|download\s+my\s+app|join\s+my\s+(?:server|discord|telegram)|search\s+(?:for\s+)?.{1,40}\s+on\s+(?:the\s+)?(?:app\s*store|play\s*store|google\s*play)|available\s+on\s+(?:ios|android|app\s*store|play\s*store)|(?:looking\s+for|need)\s+(?:beta\s+)?testers\s+for\s+my|follow\s+my\s+(?:ig|insta|instagram|tiktok|twitter|x|yt|youtube)|sub\s+to\s+my\s+(?:channel|yt|youtube))\b/i;
+  /\b(?:free\s+(?:discord\s+)?nitro|steam\s+gift|crypto\s+(?:airdrop|giveaway|signals?)|forex\s+signals?|guaranteed\s+profit|dm\s+me\s+for\s+(?:pricing|services|promo|collab|work|money|link|access)|onlyfans|whatsapp\s+me|telegram\s+me|check\s+out\s+my\s+(?:app|channel|server|product|website)|download\s+my\s+app|join\s+my\s+(?:server|discord|telegram)|search\s+(?:for\s+)?.{1,40}\s+on\s+(?:the\s+)?(?:app\s*store|play\s*store|google\s*play)|available\s+on\s+(?:ios|android|app\s*store|play\s*store)|(?:looking\s+for|need)\s+(?:beta\s+)?testers\s+for\s+my|follow\s+my\s+(?:ig|insta|instagram|tiktok|twitter|x|yt|youtube)|sub\s+to\s+my\s+(?:channel|yt|youtube)|check\s+(?:out\s+)?my\s+(?:profile|about\s*me|status))\b/i;
 
 function normalizeText(input: string): string {
   // Normalize compatibility Unicode (fullwidth chars, lookalikes), strip zero-width chars,
@@ -278,8 +281,10 @@ export async function processMessageForSpam(
   if (!record) {
     record = {
       lastContent: "",
+      lastChannelId: message.channel.id,
       duplicateCount: 1,
-      timestamps: []
+      timestamps: [],
+      recentChannels: []
     };
     userHistory.set(userKey, record);
   }
@@ -288,20 +293,30 @@ export async function processMessageForSpam(
     record.timestamps.push(now);
     const windowMs = settings.spamWindowSeconds * 1000;
     record.timestamps = record.timestamps.filter(ts => now - ts <= windowMs);
+
+    record.recentChannels.push({ channelId: message.channel.id, ts: now });
+    record.recentChannels = record.recentChannels.filter(c => now - c.ts <= 20_000);
   }
 
   let violationReason: string | null = null;
 
   const normalizedContent = normalizeText(extractInspectableText(message));
+  const normalizedDisplayName = normalizeText(member.displayName ?? "");
 
-  // 1. Check Discord Invite Links (including obfuscated/spaced invites)
-  if (settings.blockInvites && DISCORD_INVITE_REGEX.test(normalizedContent)) {
+  // 1. Check Discord Invite Links (in message or display name)
+  if (
+    settings.blockInvites &&
+    (DISCORD_INVITE_REGEX.test(normalizedContent) ||
+      DISCORD_INVITE_REGEX.test(normalizedDisplayName))
+  ) {
     violationReason = "Posting unauthorized Discord invite links";
   }
 
   // 1b. Check Self-Promotion, Scam Solicitations & Unauthorized External Links
   if (!violationReason) {
-    violationReason = detectPromotionOrUnsafeLink(normalizedContent, isNewMember);
+    violationReason =
+      detectPromotionOrUnsafeLink(normalizedContent, isNewMember) ??
+      detectPromotionOrUnsafeLink(normalizedDisplayName, false);
   }
 
   // 2. Check Mention Spam
@@ -316,18 +331,30 @@ export async function processMessageForSpam(
     }
   }
 
-  // 3. Check Duplicate Messages (new messages only)
+  // 3. Check Duplicate Messages & Cross-Channel Posting (new messages only)
   if (!options.isEdit && !violationReason && message.content.trim().length > 3) {
     const normalizedForDup = message.content.trim().toLowerCase();
     if (record.lastContent === normalizedForDup) {
       record.duplicateCount += 1;
+      if (record.lastChannelId !== message.channel.id) {
+        violationReason = "Cross-channel duplicate spam";
+      }
     } else {
       record.lastContent = normalizedForDup;
       record.duplicateCount = 1;
     }
+    record.lastChannelId = message.channel.id;
 
-    if (record.duplicateCount >= settings.maxDuplicates) {
+    if (!violationReason && record.duplicateCount >= settings.maxDuplicates) {
       violationReason = `Duplicate message spam (${record.duplicateCount} identical messages)`;
+    }
+  }
+
+  // 3b. Check Cross-Channel Rapid Spray (3+ distinct channels in 20s)
+  if (!options.isEdit && !violationReason) {
+    const distinctChannels = new Set(record.recentChannels.map(c => c.channelId));
+    if (distinctChannels.size >= 3) {
+      violationReason = `Cross-channel spam (${distinctChannels.size} channels in 20s)`;
     }
   }
 
@@ -372,7 +399,16 @@ async function handleSpamViolation(
     })
     .catch(() => 0);
 
-  if (settings.spamAction === "timeout") {
+  if (recentWarnings >= 3 && member.kickable) {
+    await member
+      .kick(`Auto-Mod: Persistent spam (${recentWarnings + 1} infractions in 24h)`)
+      .then(() => {
+        actionTaken = "Auto-kicked (4+ infractions in 24h)";
+      })
+      .catch((err: unknown) => {
+        console.error(`Failed to auto-kick member ${member.id}:`, err);
+      });
+  } else if (settings.spamAction === "timeout") {
     if (member.moderatable) {
       const multiplier = recentWarnings >= 2 ? 12 : recentWarnings === 1 ? 3 : 1;
       const effectiveMinutes = Math.min(settings.timeoutDurationMinutes * multiplier, 24 * 60);
@@ -483,4 +519,66 @@ async function handleSpamViolation(
       await textLogChannel.send({ embeds: [logEmbed] }).catch(() => null);
     }
   }
+}
+
+export async function processThreadForSpam(thread: AnyThreadChannel): Promise<boolean> {
+  if (!thread.guild || !thread.ownerId) return false;
+
+  const owner = await thread.guild.members.fetch(thread.ownerId).catch(() => null);
+  if (!owner || owner.user.bot) return false;
+
+  if (
+    owner.permissions.has(PermissionFlagsBits.Administrator) ||
+    owner.permissions.has(PermissionFlagsBits.ManageGuild) ||
+    owner.permissions.has(PermissionFlagsBits.ManageMessages)
+  ) {
+    return false;
+  }
+
+  const settings = await getGuildSettings(thread.guild.id);
+  if (!settings.antiSpamEnabled) return false;
+
+  const whitelists = await getWhitelists(thread.guild.id);
+  if (
+    whitelists.some(
+      w =>
+        (w.targetType === "CHANNEL" &&
+          (w.targetId === thread.id || w.targetId === thread.parentId)) ||
+        (w.targetType === "ROLE" && owner.roles.cache.has(w.targetId))
+    )
+  ) {
+    return false;
+  }
+
+  const normalizedTitle = normalizeText(thread.name);
+  let reason: string | null = null;
+  if (settings.blockInvites && DISCORD_INVITE_REGEX.test(normalizedTitle)) {
+    reason = "Thread title contains unauthorized Discord invite";
+  } else {
+    const isNewMember =
+      typeof owner.joinedTimestamp === "number" &&
+      Date.now() - owner.joinedTimestamp < 24 * 60 * 60 * 1000;
+    reason = detectPromotionOrUnsafeLink(normalizedTitle, isNewMember);
+  }
+
+  if (!reason) return false;
+
+  await thread.delete(`Anti-Spam: ${reason}`).catch(() => null);
+  if (owner.moderatable) {
+    await owner
+      .timeout(settings.timeoutDurationMinutes * 60 * 1000, `Anti-Spam: ${reason}`)
+      .catch(() => null);
+  }
+  await prisma.warning
+    .create({
+      data: {
+        guildId: thread.guild.id,
+        userId: owner.id,
+        reason,
+        actionTaken: "Thread Deleted"
+      }
+    })
+    .catch(() => null);
+
+  return true;
 }
