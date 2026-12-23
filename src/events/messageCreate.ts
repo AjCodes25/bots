@@ -59,7 +59,7 @@ export function registerMessageCreateEvent(client: Client) {
       const violatedTemplate = await enforceTemplateOnMessage(message);
       if (violatedTemplate) return;
 
-      // React with ♥️ or 💯 in #weekly-goals, and ♥️ in #12-week-year-goals and #introductions
+      // React with ♥️ and 💯 in #weekly-goals, and ♥️ in #12-week-year-goals and #introductions
       if (
         message.guild &&
         message.author.id !== message.client.user?.id &&
@@ -68,7 +68,9 @@ export function registerMessageCreateEvent(client: Client) {
       ) {
         const chName = message.channel.name.toLowerCase();
         if (chName.includes("weekly-goals")) {
-          await message.react(pickRandom(WEEKLY_GOALS_REACTIONS)).catch(() => null);
+          for (const emoji of WEEKLY_GOALS_REACTIONS) {
+            await message.react(emoji).catch(() => null);
+          }
         } else if (chName.includes("12-week-year-goals") || chName.includes("introductions")) {
           await message.react("♥️").catch(() => null);
         }
