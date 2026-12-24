@@ -314,13 +314,40 @@ export async function buildEnzoDashboard(
 
   const sections: string[] = [];
 
-  // Compact Timer UI (only shown when a timer is active)
+  const activeTaskElapsedSec = activeTimer ? computeTaskElapsedSeconds(activeTimer) : 0;
+  const formatTaskLine = (t: Task) => {
+    const extras: string[] = [formatDraftPriority(t.priority)];
+    if (t.estimatedMinutes) extras.push(`Est: \`${t.estimatedMinutes}m\``);
+    const liveExtraSec = activeTimer && activeTimer.taskId === t.id ? activeTaskElapsedSec : 0;
+    const totalRecordedSec = (t.actualDurationSeconds ?? 0) + liveExtraSec;
+    extras.push(`Recorded: \`${totalRecordedSec > 0 ? formatDuration(totalRecordedSec) : "0m"}\``);
+    if (t.deadline) extras.push(`due <t:${Math.floor(t.deadline.getTime() / 1000)}:R>`);
+    return `☐ **${t.title}** — ${extras.join(" • ")}`;
+  };
+
+  // Section 1: Your tasks (for today)
+  if (todayTasks.length > 0) {
+    const lines = todayTasks.slice(0, 10).map(formatTaskLine).join("\n");
+    const overflow = todayTasks.length > 10 ? `\n*+${todayTasks.length - 10} more...*` : "";
+    sections.push(`**Your tasks :**\n${lines}${overflow}`);
+  } else {
+    sections.push(`**Your tasks :**\n*No tasks for today yet.*`);
+  }
+
+  // Section 2: Pending tasks (from previous days, if any)
+  if (previousTasks.length > 0) {
+    const lines = previousTasks.slice(0, 10).map(formatTaskLine).join("\n");
+    const overflow = previousTasks.length > 10 ? `\n*+${previousTasks.length - 10} more...*` : "";
+    sections.push(`**Pending tasks :**\n${lines}${overflow}`);
+  }
+
+  // Compact Timer UI (shown at bottom when a timer is active)
   if (activeTimer) {
     const estMinutes = activeTimer.task?.estimatedMinutes && activeTimer.task.estimatedMinutes > 0
       ? activeTimer.task.estimatedMinutes
       : 25;
     const targetSeconds = estMinutes * 60;
-    const elapsedSeconds = computeTaskElapsedSeconds(activeTimer);
+    const elapsedSeconds = activeTaskElapsedSec;
     const totalRecordedSeconds = (activeTimer.task?.actualDurationSeconds ?? 0) + elapsedSeconds;
     const remainingSeconds = Math.max(0, targetSeconds - totalRecordedSeconds);
     const taskTitle = activeTimer.task ? activeTimer.task.title : activeTimer.label;
@@ -348,33 +375,6 @@ export async function buildEnzoDashboard(
       `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>)\n` +
       `${progressBar}`
     );
-  }
-
-  const activeTaskElapsedSec = activeTimer ? computeTaskElapsedSeconds(activeTimer) : 0;
-  const formatTaskLine = (t: Task) => {
-    const extras: string[] = [formatDraftPriority(t.priority)];
-    if (t.estimatedMinutes) extras.push(`Est: \`${t.estimatedMinutes}m\``);
-    const liveExtraSec = activeTimer && activeTimer.taskId === t.id ? activeTaskElapsedSec : 0;
-    const totalRecordedSec = (t.actualDurationSeconds ?? 0) + liveExtraSec;
-    extras.push(`Recorded: \`${totalRecordedSec > 0 ? formatDuration(totalRecordedSec) : "0m"}\``);
-    if (t.deadline) extras.push(`due <t:${Math.floor(t.deadline.getTime() / 1000)}:R>`);
-    return `☐ **${t.title}** — ${extras.join(" • ")}`;
-  };
-
-  // Section 1: Your tasks (for today)
-  if (todayTasks.length > 0) {
-    const lines = todayTasks.slice(0, 10).map(formatTaskLine).join("\n");
-    const overflow = todayTasks.length > 10 ? `\n*+${todayTasks.length - 10} more...*` : "";
-    sections.push(`**Your tasks :**\n${lines}${overflow}`);
-  } else {
-    sections.push(`**Your tasks :**\n*No tasks for today yet.*`);
-  }
-
-  // Section 2: Pending tasks (from previous days, if any)
-  if (previousTasks.length > 0) {
-    const lines = previousTasks.slice(0, 10).map(formatTaskLine).join("\n");
-    const overflow = previousTasks.length > 10 ? `\n*+${previousTasks.length - 10} more...*` : "";
-    sections.push(`**Pending tasks :**\n${lines}${overflow}`);
   }
 
   embed.setDescription(sections.join("\n\n"));
