@@ -15,6 +15,56 @@ import {
 import { getTodayNightCheckinTasks } from "./checkinService.js";
 import { renderProgressBar } from "../../utils/theme.js";
 import { prisma } from "../../database/prisma.js";
+import { getActiveOrPausedUserTimer, formatDuration } from "../../bots/enzo/modules/taskTimerService.js";
+import { activeStudySessions } from "../study/studyService.js";
+import { getProductivityDayInfo } from "../../ui/dashboards/enzoDashboard.js";
+
+async function getNightCheckinTimeStats(
+  userId: string,
+  tasks: Array<{ id: number; actualDurationSeconds: number }>
+): Promise<{
+  totalWorkSeconds: number;
+  getTaskRecordedSec: (taskId: number, baseActualSec: number) => number;
+}> {
+  const { dayStartUtc } = getProductivityDayInfo();
+  const [activeTimer, completedTodaySessions] = await Promise.all([
+    getActiveOrPausedUserTimer(userId),
+    prisma.timerSession.findMany({
+      where: {
+        userId,
+        startedAt: { gte: dayStartUtc },
+        status: "COMPLETED"
+      },
+      select: { accumulatedSeconds: true }
+    })
+  ]);
+
+  let liveTaskElapsedSec = 0;
+  if (activeTimer) {
+    liveTaskElapsedSec =
+      activeTimer.status === "RUNNING"
+        ? activeTimer.accumulatedSeconds +
+          Math.max(0, Math.floor((Date.now() - activeTimer.lastResumedAt.getTime()) / 1000))
+        : activeTimer.accumulatedSeconds;
+  }
+
+  const studySession = activeStudySessions.get(userId);
+  const liveStudySec = studySession
+    ? Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000))
+    : 0;
+
+  const completedSessionSeconds = completedTodaySessions.reduce(
+    (sum, s) => sum + (s.accumulatedSeconds ?? 0),
+    0
+  );
+  const taskActualSum = tasks.reduce((sum, t) => sum + (t.actualDurationSeconds ?? 0), 0);
+  const totalWorkSeconds = Math.max(completedSessionSeconds, taskActualSum) + liveTaskElapsedSec + liveStudySec;
+
+  const getTaskRecordedSec = (taskId: number, baseActualSec: number) =>
+    baseActualSec + (activeTimer?.taskId === taskId ? liveTaskElapsedSec : 0);
+
+  return { totalWorkSeconds, getTaskRecordedSec };
+}
 
 const COZY_PURPLE = 0x8B5CF6;
 const lastSentDateByGuild = new Map<string, string>();
@@ -69,6 +119,7 @@ export async function buildPersonalNightCheckinCard(
   files: AttachmentBuilder[];
 }> {
   const tasks = await getTodayNightCheckinTasks(userId);
+  const { totalWorkSeconds, getTaskRecordedSec } = await getNightCheckinTimeStats(userId, tasks);
   const todayStr = new Date().toLocaleDateString("en-US", {
     weekday: "short",
     month: "short",
@@ -82,11 +133,19 @@ export async function buildPersonalNightCheckinCard(
     files.push(new AttachmentBuilder(nightCatPath, { name: "enzo_night_cat.png" }));
   }
 
+  const formatCheckinTaskTime = (t: (typeof tasks)[number]) => {
+    const recSec = getTaskRecordedSec(t.id, t.actualDurationSeconds ?? 0);
+    const parts: string[] = [];
+    if (t.estimatedMinutes) parts.push(`Est: \`${t.estimatedMinutes}m\``);
+    parts.push(`Recorded: \`${recSec > 0 ? formatDuration(recSec) : "0m"}\``);
+    return parts.join(" • ");
+  };
+
   const taskLines = tasks.length > 0
     ? tasks.slice(0, 15).map(t =>
         t.status === "COMPLETED"
-          ? `✅ ~~${t.title}~~`
-          : `☐ **${t.title}**`
+          ? `✅ ~~${t.title}~~ — ${formatCheckinTaskTime(t)}`
+          : `☐ **${t.title}** — ${formatCheckinTaskTime(t)}`
       ).join("\n")
     : "*No tasks for today. You can still submit your check-in!*";
 
@@ -96,7 +155,8 @@ export async function buildPersonalNightCheckinCard(
     .setTitle("🌙 Night Check-In")
     .setDescription(
       `How was your day? Let's see what you completed!\n\n` +
-      `**📅 Your Day's Goals**\n${taskLines}`
+      `**📅 Your Day's Goals**\n${taskLines}\n\n` +
+      `⏱️ **Total Time Spent Working:** \`${totalWorkSeconds > 0 ? formatDuration(totalWorkSeconds) : "0m"}\``
     )
     .setFooter({ text: "ℹ️ Don't worry, you can always update later!" });
 
@@ -155,17 +215,26 @@ export async function buildNightCheckinSummaryCard(
   components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
 }> {
   const tasks = await getTodayNightCheckinTasks(userId);
+  const { totalWorkSeconds, getTaskRecordedSec } = await getNightCheckinTimeStats(userId, tasks);
   const completed = tasks.filter(t => t.status === "COMPLETED");
   const incomplete = tasks.filter(t => t.status !== "COMPLETED");
   const total = tasks.length;
   const pct = total > 0 ? Math.round((completed.length / total) * 100) : 100;
   const bar = renderProgressBar(completed.length, Math.max(1, total));
 
+  const formatSummaryLine = (t: (typeof tasks)[number]) => {
+    const recSec = getTaskRecordedSec(t.id, t.actualDurationSeconds ?? 0);
+    const recStr = recSec > 0 ? formatDuration(recSec) : "0m";
+    return t.estimatedMinutes
+      ? `• ${t.title} — Est: \`${t.estimatedMinutes}m\` • Recorded: \`${recStr}\``
+      : `• ${t.title} — Recorded: \`${recStr}\``;
+  };
+
   const completedText = completed.length > 0
-    ? completed.slice(0, 12).map(t => `• ${t.title}`).join("\n")
+    ? completed.slice(0, 12).map(formatSummaryLine).join("\n")
     : "*None*";
   const incompleteText = incomplete.length > 0
-    ? incomplete.slice(0, 12).map(t => `• ${t.title}`).join("\n")
+    ? incomplete.slice(0, 12).map(formatSummaryLine).join("\n")
     : "*None — all done!* 🎉";
 
   const embed = new EmbedBuilder()
@@ -175,6 +244,7 @@ export async function buildNightCheckinSummaryCard(
     .setDescription(
       `**✅ Completed Tasks:**\n${completedText}\n\n` +
       `**❌ Incomplete Tasks:**\n${incompleteText}\n\n` +
+      `⏱️ **Total Time Spent Working:** \`${totalWorkSeconds > 0 ? formatDuration(totalWorkSeconds) : "0m"}\`\n` +
       `📊 **${completed.length} / ${total}** (**${pct}%**) • ${bar}\n` +
       `*Good night! Rest well and come back stronger tomorrow. 🌙*`
     );
