@@ -82,48 +82,6 @@ function buildReportActionRow(targetUserId?: string): ActionRowBuilder<ButtonBui
   return row;
 }
 
-export async function handleIvyDirectMessage(message: Message): Promise<boolean> {
-  if (message.author.bot || !message.channel.isDMBased()) return false;
-
-  const content = message.content.trim();
-  if (!content && message.attachments.size === 0) return false;
-
-  await message.reply(
-    "💌 Thank you! Your complaint/feedback has been forwarded privately to our moderators."
-  ).catch(() => null);
-
-  const category = classifyReportIssue(content);
-  const attachmentUrls = message.attachments.map(a => a.url).join("\n");
-
-  const embed = new EmbedBuilder()
-    .setColor(THEME.PRIMARY)
-    .setTitle("📩 DM Complaint / Feedback")
-    .setDescription(
-      `**From:** <@${message.author.id}> (\`${message.author.tag}\`)\n` +
-      `**Category:** ${category}\n\n` +
-      `**Message:**\n${content || "*Attachment only*"}\n` +
-      (attachmentUrls ? `\n**Attachments:**\n${attachmentUrls}` : "")
-    )
-    .setTimestamp();
-
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId("btn:ivy:report_dismiss")
-      .setLabel("Mark Reviewed")
-      .setEmoji("✅")
-      .setStyle(ButtonStyle.Success)
-  );
-
-  for (const guild of message.client.guilds.cache.values()) {
-    const logChannel = await findModLogChannel(guild);
-    if (logChannel) {
-      await logChannel.send({ embeds: [embed], components: [row] }).catch(console.error);
-    }
-  }
-
-  return true;
-}
-
 export async function handleIvyMentionReport(message: Message): Promise<boolean> {
   if (message.author.bot || !message.inGuild()) return false;
   const botUser = message.client.user;

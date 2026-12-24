@@ -454,7 +454,7 @@ async function handleSpamViolation(
   if (message.channel.isSendable()) {
     const alertMsg = await message.channel
       .send({
-        content: `🛡️ **Auto-Mod:** <@${member.id}>, your message was removed (**${reason}**). Action: \`${actionTaken}\``
+        content: `🛡️ **Auto-Mod:** <@${member.id}>, your message was removed (**${reason}**). Action: \`${actionTaken}\`\n*If this was a mistake, please contact a **Mod** or **Mod Manager** to remove the timeout or ban.*`
       })
       .catch(() => null);
 

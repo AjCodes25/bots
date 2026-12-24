@@ -1,7 +1,7 @@
 import { Client, Events, type Message } from "discord.js";
 import { processMessageForSpam, processThreadForSpam } from "../modules/antispam/antiSpamService.js";
 import { enforceTemplateOnMessage } from "../bots/ivy/modules/templateEnforcer.js";
-import { handleIvyDirectMessage, handleIvyMentionReport } from "../bots/ivy/modules/reportService.js";
+import { handleIvyMentionReport } from "../bots/ivy/modules/reportService.js";
 import { handleIvyGeneralChat } from "../bots/ivy/modules/chatAndIcebreakerService.js";
 import { handleListedSitesBumpMessage } from "../bots/ivy/modules/bumpReminderService.js";
 
@@ -54,8 +54,7 @@ export function registerMessageCreateEvent(client: Client) {
       // Track DISBOARD & A.I /bump messages in #listed-sites for bump reminders
       await handleListedSitesBumpMessage(message);
 
-      // 0. Handle Ivy DM complaints/feedback and @Ivy @user reports
-      if (await handleIvyDirectMessage(message)) return;
+      // 0. Handle @Ivy @user reports
       if (await handleIvyMentionReport(message)) return;
 
       // 1. Anti-spam & anti-promotion inspection (runs before #general chat & template checks)
