@@ -230,14 +230,10 @@ export async function startTaskTimer(params: {
   client?: Client;
   ephemeralFollowUp?: (options: any) => Promise<any>;
 }): Promise<{ success: boolean; session?: TimerSession; task?: Task; error?: string }> {
-  // 1. Check for existing active timer
+  // 1. If an active or paused timer exists, finalize and record its elapsed time before starting the new one
   const existing = await getActiveOrPausedUserTimer(params.userId);
   if (existing) {
-    const taskName = existing.task ? `Task #${existing.task.id} ("${existing.task.title}")` : existing.label;
-    return {
-      success: false,
-      error: `⚠️ You already have an active timer running on **${taskName}**! Please pause or stop it before starting another task timer.`
-    };
+    await stopTaskTimer(params.userId, params.client);
   }
 
   // 2. Fetch the target task

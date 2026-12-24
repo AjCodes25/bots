@@ -956,6 +956,9 @@ export async function buildLiveClockCard(
       : `⏳ **Ends:** <t:${endsUnix}:R> at <t:${endsUnix}:t>\n\n`
     : "\n";
 
+  const priorLoggedSec = timer.task?.actualDurationSeconds ?? 0;
+  const priorLine = priorLoggedSec > 0 ? `📊 **Previously Logged:** \`${formatDuration(priorLoggedSec)}\`\n` : "";
+
   const embed = new EmbedBuilder()
     .setColor(isRunning ? THEME.SUCCESS : THEME.WARNING)
     .setAuthor({ name: `${username}'s Focus Timer` })
@@ -963,6 +966,7 @@ export async function buildLiveClockCard(
     .setDescription(
       `${isRunning ? "🟢 **Running**" : "🟡 **Paused**"}\n` +
       `⏱️ **Elapsed:** \`${formatDuration(elapsedSeconds)}\` / \`${estMinutes}m\`\n` +
+      priorLine +
       statusLine +
       `${progressBar}`
     )

@@ -42,6 +42,7 @@ import {
   startStudySession,
   cancelStudySession,
   activeStudySessions,
+  pendingTimerCompletions,
   scheduleStudyCheckpoint,
   buildTimerCompletionPayload
 } from "../modules/study/studyService.js";
@@ -489,8 +490,31 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       return true;
     }
 
+    // 3d-bis. Open dismissible timer completion message in #to-dos (>15m prompt button)
+    if (customId === "btn:enzo:open_timer_result") {
+      const pending = pendingTimerCompletions.get(userId);
+      pendingTimerCompletions.delete(userId);
+      await interaction.message.delete().catch(() => null);
+
+      const fallbackPayload = pending ?? buildTimerCompletionPayload({
+        userId,
+        label: "Focus Session",
+        durationMinutes: 25,
+        isBreak: false
+      });
+
+      await interaction.reply({
+        ...fallbackPayload,
+        ephemeral: true
+      });
+      return true;
+    }
+
     // 3e. Enzo: Timer 100% Complete - "Did the work complete?" Actions
     if (customId.startsWith("btn:enzo:task_done_")) {
+      // Stop any running/paused task timer so all elapsed time is recorded before completing
+      await stopTaskTimer(userId, interaction.client);
+
       if (customId === "btn:enzo:task_done_picker") {
         const pending = await getUserTasks(userId, "PENDING");
         if (pending.length === 0) {
@@ -530,9 +554,25 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       return true;
     }
 
-    if (customId === "btn:enzo:task_in_progress") {
+    if (customId === "btn:enzo:task_in_progress" || customId.startsWith("btn:enzo:task_in_progress_")) {
+      await stopTaskTimer(userId, interaction.client);
       await interaction.reply({
-        content: `⏳ **Task Kept In Progress!** Your focus time was logged. Take a breath or add more time below to keep flowing!`,
+        content: `⏳ **Marked Incomplete (Kept In Progress)!** All your recorded focus time has been saved.`,
+        ephemeral: true
+      });
+      return true;
+    }
+
+    if (customId === "btn:enzo:add_time_more") {
+      const addRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+        new ButtonBuilder().setCustomId("btn:enzo:add_time_5").setLabel("+5m").setEmoji("➕").setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId("btn:enzo:add_time_10").setLabel("+10m").setEmoji("➕").setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId("btn:enzo:add_time_25").setLabel("+25m").setEmoji("➕").setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId("btn:enzo:add_time_custom").setLabel("Custom").setEmoji("⚙️").setStyle(ButtonStyle.Secondary)
+      );
+      await interaction.reply({
+        content: "➕ **Add More Time** — choose how long to extend:",
+        components: [addRow],
         ephemeral: true
       });
       return true;

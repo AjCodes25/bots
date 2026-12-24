@@ -24,6 +24,7 @@ export interface StudySession {
 }
 
 export const activeStudySessions = new Map<string, StudySession>();
+export const pendingTimerCompletions = new Map<string, ReturnType<typeof buildTimerCompletionPayload>>();
 
 export function cancelStudySession(userId: string, recordElapsed: boolean = false): boolean {
   const existing = activeStudySessions.get(userId);
@@ -34,21 +35,26 @@ export function cancelStudySession(userId: string, recordElapsed: boolean = fals
 
   if (recordElapsed) {
     const isBreak = existing.sessionType === "SHORT_BREAK" || existing.sessionType === "LONG_BREAK";
-    const elapsedMinutes = Math.floor((Date.now() - existing.startedAt.getTime()) / 60_000);
+    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - existing.startedAt.getTime()) / 1000));
+    const elapsedMinutes = Math.floor(elapsedSeconds / 60);
     if (!isBreak && elapsedMinutes > 0) {
       prisma.userProfile.upsert({
         where: { userId },
         create: {
           userId,
           totalFocusMinutes: elapsedMinutes,
-          dailyFocusMinutes: elapsedMinutes,
           weeklyFocusMinutes: elapsedMinutes
         },
         update: {
           totalFocusMinutes: { increment: elapsedMinutes },
-          dailyFocusMinutes: { increment: elapsedMinutes },
           weeklyFocusMinutes: { increment: elapsedMinutes }
         }
+      }).catch(console.error);
+    }
+    if (!isBreak && existing.taskId && elapsedSeconds > 0) {
+      prisma.task.update({
+        where: { id: existing.taskId },
+        data: { actualDurationSeconds: { increment: elapsedSeconds } }
       }).catch(console.error);
     }
   }
@@ -178,55 +184,29 @@ export function buildTimerCompletionPayload(params: {
     };
   }
 
-  const streakDays = params.currentStreak ?? 1;
-  const embed = new EmbedBuilder()
-    .setColor(0xE879F9)
-    .setDescription(`🌱 Take a well-deserved break, or start a new session! :)`)
-    .addFields(
-      {
-        name: "🕒 Focus Time",
-        value: `**${params.durationMinutes} min**`,
-        inline: true
-      },
-      {
-        name: "📊 Session Streak",
-        value: `**${streakDays} ${streakDays === 1 ? "day" : "days"} 🔥**`,
-        inline: true
-      },
-      {
-        name: "⭐ Keep Going!",
-        value: "You're doing amazing!",
-        inline: true
-      }
-    );
-
-  if (hasBanner) {
-    embed.setImage("attachment://enzo_session_complete.png");
-  }
-
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
-      .setCustomId(`btn:enzo:start_new_session`)
-      .setLabel("Start New Session")
-      .setEmoji("▶️")
+      .setCustomId(`btn:enzo:add_time_more`)
+      .setLabel("Add More Time")
+      .setEmoji("➕")
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
-      .setCustomId(`study_break_5_${params.userId}`)
-      .setLabel("Take a 5 min Break")
-      .setEmoji("☕")
+      .setCustomId(params.taskId ? `btn:enzo:task_in_progress_${params.taskId}` : `btn:enzo:task_in_progress`)
+      .setLabel("Mark Incomplete")
+      .setEmoji("⏳")
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
-      .setCustomId(`btn:enzo:view_stats`)
-      .setLabel("View Stats")
-      .setEmoji("📊")
-      .setStyle(ButtonStyle.Secondary)
+      .setCustomId(params.taskId ? `btn:enzo:task_done_${params.taskId}` : `btn:enzo:task_done_picker`)
+      .setLabel("Mark Completed")
+      .setEmoji("✅")
+      .setStyle(ButtonStyle.Success)
   );
 
   return {
-    content: `<@${params.userId}>`,
-    embeds: [embed],
+    content: `<@${params.userId}> Your timer is completed! (**${params.label}** — ${params.durationMinutes}m)`,
+    embeds: [],
     components: [row],
-    files
+    files: []
   };
 }
 
@@ -278,32 +258,44 @@ export async function deliverTimerAlert(params: {
       await params.ephemeralFollowUp({ ...params.payload, ephemeral: true });
       return;
     } catch {
-      // Interaction token expired (>15m) — fall back to private DM, then auto-deleting channel ping
+      // Interaction token expired (>15m) — fall through to 1-line #to-dos button prompt
     }
   }
 
-  // 2. Private DM fallback for >15m timers
-  try {
-    const user = await params.client.users.fetch(params.userId);
-    await user.send(params.payload);
-    return;
-  } catch {
-    // User has DMs disabled — fall back to auto-deleting channel ping
-  }
+  // 2. Store payload so clicking the prompt button opens the dismissible message inside #to-dos
+  pendingTimerCompletions.set(params.userId, params.payload);
 
-  // 3. Auto-deleting channel ping fallback (60s) if DMs are closed
   if (params.channelId) {
     try {
       const channel = await params.client.channels.fetch(params.channelId).catch(() => null);
       if (channel && channel.isSendable()) {
-        const sent = await channel.send(params.payload);
+        const promptRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`btn:enzo:open_timer_result:${params.userId}`)
+            .setLabel("Open Timer Options")
+            .setEmoji("🔔")
+            .setStyle(ButtonStyle.Primary)
+        );
+        const sent = await channel.send({
+          content: `<@${params.userId}> Your timer is completed!`,
+          components: [promptRow]
+        });
         setTimeout(() => {
           sent.delete().catch(() => null);
-        }, 60_000);
+        }, 120_000);
+        return;
       }
     } catch {
-      // Ignore if channel is unavailable
+      // Fall back to DM if channel send fails
     }
+  }
+
+  // 3. DM fallback only if channelId is unavailable
+  try {
+    const user = await params.client.users.fetch(params.userId);
+    await user.send(params.payload);
+  } catch {
+    // Ignore if DMs are closed
   }
 }
 
@@ -321,7 +313,7 @@ export function startStudySession(params: {
   taskId?: number | null;
   ephemeralFollowUp?: (options: any) => Promise<any>;
 }): { endsAt: Date } {
-  cancelStudySession(params.userId);
+  cancelStudySession(params.userId, true);
 
   const now = Date.now();
   const durationMs = params.durationMinutes * 60 * 1000;
