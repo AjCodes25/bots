@@ -679,7 +679,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       await interaction.editReply({ embeds: [embed], components, files });
 
       await interaction.followUp({
-        content: `🛑 Timer recorded for **${res.session.label}**!\nActual: \`${res.formattedActual}\` | Target: \`${res.formattedEstimated}\` | Accuracy: \`${res.accuracyPercent ?? 100}%\``,
+        content: `🛑 Timer recorded for **${res.session.label}**!\nActual: \`${res.formattedActual}\` | Target: \`${res.formattedEstimated}\``,
         ephemeral: true
       });
       return true;
