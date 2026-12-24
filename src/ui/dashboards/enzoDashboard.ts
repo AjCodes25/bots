@@ -949,6 +949,13 @@ export async function buildLiveClockCard(
   const isRunning = timer.status === "RUNNING";
   const endsUnix = Math.floor(Date.now() / 1000) + remainingSeconds;
 
+  const isOvertime = elapsedSeconds > targetSeconds;
+  const statusLine = isRunning
+    ? isOvertime
+      ? `🔥 **Overtime:** \`+${formatDuration(elapsedSeconds - targetSeconds)}\` *(running until you pause/stop)*\n\n`
+      : `⏳ **Ends:** <t:${endsUnix}:R> at <t:${endsUnix}:t>\n\n`
+    : "\n";
+
   const embed = new EmbedBuilder()
     .setColor(isRunning ? THEME.SUCCESS : THEME.WARNING)
     .setAuthor({ name: `${username}'s Focus Timer` })
@@ -956,10 +963,10 @@ export async function buildLiveClockCard(
     .setDescription(
       `${isRunning ? "🟢 **Running**" : "🟡 **Paused**"}\n` +
       `⏱️ **Elapsed:** \`${formatDuration(elapsedSeconds)}\` / \`${estMinutes}m\`\n` +
-      (isRunning ? `⏳ **Ends:** <t:${endsUnix}:R> at <t:${endsUnix}:t>\n\n` : "\n") +
+      statusLine +
       `${progressBar}`
     )
-    .setFooter({ text: "You'll get a ping alert when the timer completes! 🔔" });
+    .setFooter({ text: "Click 🔄 Refresh anytime to update elapsed time, or ⏹️ Stop & Save when done." });
 
   const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
     new ButtonBuilder()

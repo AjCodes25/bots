@@ -419,12 +419,10 @@ export async function stopTaskTimer(userId: string, client?: Client): Promise<Ta
       create: {
         userId,
         totalFocusMinutes: minutesTracked,
-        dailyFocusMinutes: minutesTracked,
         weeklyFocusMinutes: minutesTracked
       },
       update: {
         totalFocusMinutes: { increment: minutesTracked },
-        dailyFocusMinutes: { increment: minutesTracked },
         weeklyFocusMinutes: { increment: minutesTracked }
       }
     });

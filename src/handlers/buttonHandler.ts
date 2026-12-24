@@ -373,28 +373,6 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   }
 
   if (customId === "btn:enzo:clock_refresh") {
-    const activeTask = await getActiveOrPausedUserTimer(userId);
-    if (activeTask && activeTask.status === "RUNNING") {
-      const estMins = activeTask.task?.estimatedMinutes && activeTask.task.estimatedMinutes > 0
-        ? activeTask.task.estimatedMinutes
-        : 25;
-      const elapsedSec =
-        activeTask.accumulatedSeconds +
-        Math.max(0, Math.floor((Date.now() - activeTask.lastResumedAt.getTime()) / 1000));
-      if (elapsedSec >= estMins * 60) {
-        const profile = await prisma.userProfile.findUnique({ where: { userId }, select: { currentStreak: true } }).catch(() => null);
-        const payload = buildTimerCompletionPayload({
-          userId,
-          label: activeTask.task?.title ?? activeTask.label,
-          durationMinutes: estMins,
-          isBreak: false,
-          taskId: activeTask.taskId,
-          currentStreak: profile?.currentStreak ?? 1
-        });
-        await interaction.update({ ...payload, files: payload.files ?? [] });
-        return true;
-      }
-    }
     const { embed, components } = await buildLiveClockCard(userId, interaction.user.username);
     await interaction.update({ embeds: [embed], components });
     return true;
