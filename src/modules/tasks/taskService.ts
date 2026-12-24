@@ -10,6 +10,7 @@ import {
 import { prisma } from "../../database/prisma.js";
 import type { Task } from "../../generated/prisma/client.js";
 import { recordDailyTaskActivity } from "../users/userService.js";
+import { getActiveOrPausedUserTimer, stopTaskTimer } from "../../bots/enzo/modules/taskTimerService.js";
 import { THEME, renderProgressBar } from "../../utils/theme.js";
 
 export function formatPriority(priority: string): string {
@@ -219,6 +220,12 @@ export async function deleteTask(taskId: number, userId: string): Promise<Task |
 
   if (!task) return null;
 
+  // Stop any active/paused timer on this task and cancel its alert before deleting
+  const activeTimer = await getActiveOrPausedUserTimer(userId);
+  if (activeTimer && activeTimer.taskId === taskId) {
+    await stopTaskTimer(userId);
+  }
+
   return await prisma.task.delete({
     where: { id: taskId }
   });
@@ -233,6 +240,12 @@ export async function completeTask(
   });
 
   if (!task) return null;
+
+  // Stop & record any active/paused timer on this task and cancel its scheduled alert
+  const activeTimer = await getActiveOrPausedUserTimer(userId);
+  if (activeTimer && activeTimer.taskId === taskId) {
+    await stopTaskTimer(userId);
+  }
 
   const now = new Date();
   const completedOnTime = task.deadline ? now <= task.deadline : true;
