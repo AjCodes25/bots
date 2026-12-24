@@ -252,22 +252,12 @@ export async function deliverTimerAlert(params: {
   payload: ReturnType<typeof buildTimerCompletionPayload>;
   ephemeralFollowUp?: (options: any) => Promise<any>;
 }): Promise<void> {
-  // 1. Try dismissible in-channel follow-up first (works whenever interaction token is <= 15m old)
-  if (params.ephemeralFollowUp) {
-    try {
-      await params.ephemeralFollowUp({ ...params.payload, ephemeral: true });
-      return;
-    } catch {
-      // Interaction token expired (>15m) — fall back to private DM (never post publicly in #to-dos)
-    }
-  }
-
-  // 2. Private DM fallback (zero public messages in #to-dos)
+  // Always deliver timer completion alerts via private DM (never in #to-dos)
   try {
     const user = await params.client.users.fetch(params.userId);
     await user.send(params.payload);
   } catch {
-    // User has DMs closed; do not post publicly in #to-dos
+    // Ignore if user has DMs closed
   }
 }
 
