@@ -258,44 +258,16 @@ export async function deliverTimerAlert(params: {
       await params.ephemeralFollowUp({ ...params.payload, ephemeral: true });
       return;
     } catch {
-      // Interaction token expired (>15m) — fall through to 1-line #to-dos button prompt
+      // Interaction token expired (>15m) — fall back to private DM (never post publicly in #to-dos)
     }
   }
 
-  // 2. Store payload so clicking the prompt button opens the dismissible message inside #to-dos
-  pendingTimerCompletions.set(params.userId, params.payload);
-
-  if (params.channelId) {
-    try {
-      const channel = await params.client.channels.fetch(params.channelId).catch(() => null);
-      if (channel && channel.isSendable()) {
-        const promptRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
-          new ButtonBuilder()
-            .setCustomId(`btn:enzo:open_timer_result:${params.userId}`)
-            .setLabel("Open Timer Options")
-            .setEmoji("🔔")
-            .setStyle(ButtonStyle.Primary)
-        );
-        const sent = await channel.send({
-          content: `<@${params.userId}> Your timer is completed!`,
-          components: [promptRow]
-        });
-        setTimeout(() => {
-          sent.delete().catch(() => null);
-        }, 120_000);
-        return;
-      }
-    } catch {
-      // Fall back to DM if channel send fails
-    }
-  }
-
-  // 3. DM fallback only if channelId is unavailable
+  // 2. Private DM fallback (zero public messages in #to-dos)
   try {
     const user = await params.client.users.fetch(params.userId);
     await user.send(params.payload);
   } catch {
-    // Ignore if DMs are closed
+    // User has DMs closed; do not post publicly in #to-dos
   }
 }
 

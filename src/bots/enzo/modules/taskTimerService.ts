@@ -127,7 +127,7 @@ export async function initTaskTimerScheduler(client: Client): Promise<void> {
       });
 
       for (const session of runningSessions) {
-        if (!session.taskId) continue;
+        if (!session.taskId || session.task?.status !== "PENDING") continue;
         const targetMinutes = session.task?.estimatedMinutes && session.task.estimatedMinutes > 0
           ? session.task.estimatedMinutes
           : 25;
