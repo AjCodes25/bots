@@ -280,6 +280,8 @@ export async function startTaskTimer(params: {
   });
 
   const targetMinutes = task.estimatedMinutes && task.estimatedMinutes > 0 ? task.estimatedMinutes : 25;
+  const remainingFromPriorMs = targetMinutes * 60 * 1000 - (task.actualDurationSeconds ?? 0) * 1000;
+  const remainingMs = remainingFromPriorMs > 0 ? remainingFromPriorMs : targetMinutes * 60 * 1000;
   scheduleTaskTimerAlert({
     client: params.client,
     userId: params.userId,
@@ -287,7 +289,7 @@ export async function startTaskTimer(params: {
     taskId: task.id,
     label: task.title,
     durationMinutes: targetMinutes,
-    remainingMs: targetMinutes * 60 * 1000,
+    remainingMs,
     ephemeralFollowUp: params.ephemeralFollowUp
   });
 

@@ -321,17 +321,20 @@ export async function buildEnzoDashboard(
       : 25;
     const targetSeconds = estMinutes * 60;
     const elapsedSeconds = computeTaskElapsedSeconds(activeTimer);
-    const remainingSeconds = Math.max(0, targetSeconds - elapsedSeconds);
+    const totalRecordedSeconds = (activeTimer.task?.actualDurationSeconds ?? 0) + elapsedSeconds;
+    const remainingSeconds = Math.max(0, targetSeconds - totalRecordedSeconds);
     const taskTitle = activeTimer.task ? activeTimer.task.title : activeTimer.label;
-    const progressBar = renderProgressBar(elapsedSeconds, targetSeconds);
+    const progressBar = renderProgressBar(totalRecordedSeconds, targetSeconds);
     const isRunning = activeTimer.status === "RUNNING";
     const endsUnix = Math.floor(Date.now() / 1000) + remainingSeconds;
 
     sections.push(
       `⏱️ **${taskTitle}** • ${isRunning ? "🟢 Running" : "🟡 Paused"}\n` +
       (isRunning
-        ? `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>) • Elapsed \`${formatDuration(elapsedSeconds)}\`\n`
-        : `⏸️ Paused at \`${formatDuration(elapsedSeconds)}\` / \`${estMinutes}m\`\n`) +
+        ? (remainingSeconds > 0
+            ? `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>) • Recorded \`${formatDuration(totalRecordedSeconds)}\`\n`
+            : `🔥 Overtime • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`)
+        : `⏸️ Paused • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`) +
       `${progressBar}`
     );
   } else if (studySession) {
@@ -347,9 +350,13 @@ export async function buildEnzoDashboard(
     );
   }
 
+  const activeTaskElapsedSec = activeTimer ? computeTaskElapsedSeconds(activeTimer) : 0;
   const formatTaskLine = (t: Task) => {
     const extras: string[] = [formatDraftPriority(t.priority)];
-    if (t.estimatedMinutes) extras.push(`\`${t.estimatedMinutes}m\``);
+    if (t.estimatedMinutes) extras.push(`Est: \`${t.estimatedMinutes}m\``);
+    const liveExtraSec = activeTimer && activeTimer.taskId === t.id ? activeTaskElapsedSec : 0;
+    const totalRecordedSec = (t.actualDurationSeconds ?? 0) + liveExtraSec;
+    extras.push(`Recorded: \`${totalRecordedSec > 0 ? formatDuration(totalRecordedSec) : "0m"}\``);
     if (t.deadline) extras.push(`due <t:${Math.floor(t.deadline.getTime() / 1000)}:R>`);
     return `☐ **${t.title}** — ${extras.join(" • ")}`;
   };
