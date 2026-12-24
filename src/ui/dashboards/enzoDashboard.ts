@@ -456,6 +456,14 @@ export async function buildEnzoDashboard(
         .setLabel("⏹️ Stop")
         .setStyle(ButtonStyle.Danger)
     );
+    if (row2.components.length < 5) {
+      row2.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:board_refresh:${userId}`)
+          .setLabel("🔄 Refresh")
+          .setStyle(ButtonStyle.Secondary)
+      );
+    }
   } else {
     if (pendingTasks.length > 0) {
       row2.addComponents(
@@ -478,6 +486,17 @@ export async function buildEnzoDashboard(
   }
 
   components.push(row2);
+
+  // If activeTimer filled all 5 slots of row2, keep 🔄 Refresh accessible on a new row (within Discord's 5-row cap)
+  if ((activeTimer || (studySession && row2.components.length >= 5)) && components.length < 5) {
+    const refreshRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:board_refresh:${userId}`)
+        .setLabel("🔄 Refresh")
+        .setStyle(ButtonStyle.Secondary)
+    );
+    components.push(refreshRow);
+  }
 
   return { embed, components, files };
 }
