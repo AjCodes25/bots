@@ -8,6 +8,7 @@ import { handleListedSitesBumpMessage } from "../bots/ivy/modules/bumpReminderSe
 const HIGH_COMPLETION_REACTIONS = ["👏", "♥️", "✅"];
 const LEADERBOARD_REACTIONS = ["🏆", "👏", "♥️", "✅"];
 const WEEKLY_GOALS_REACTIONS = ["♥️", "💯"];
+const ACHIEVEMENT_REACTIONS = ["🎉", "🥳", "👏", "🔥", "✨", "🌟", "♥️"];
 
 function pickRandom(emojis: string[]): string {
   return emojis[Math.floor(Math.random() * emojis.length)]!;
@@ -82,6 +83,8 @@ export function registerMessageCreateEvent(client: Client) {
           }
         } else if (chName.includes("introductions")) {
           await message.react("♥️").catch(() => null);
+        } else if (message.channel.id === "1585665515483828356" || chName.includes("achievements")) {
+          await message.react(pickRandom(ACHIEVEMENT_REACTIONS)).catch(() => null);
         }
       }
     } catch (error) {
