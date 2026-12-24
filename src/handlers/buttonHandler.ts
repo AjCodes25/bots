@@ -135,6 +135,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
   if (customId === "btn:enzo:board_refresh") {
     await interaction.deferUpdate();
+    updateTaskTimerFollowUp(userId, opts => interaction.followUp(opts));
     const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
     await interaction.editReply({ content: `<@${userId}>`, embeds: [embed], components, files });
     return true;
@@ -322,6 +323,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
   // Live Clock buttons
   if (customId === "btn:enzo:view_clock") {
+    updateTaskTimerFollowUp(userId, opts => interaction.followUp(opts));
     const { embed, components } = await buildLiveClockCard(userId, interaction.user.username);
     await interaction.reply({ embeds: [embed], components, ephemeral: true });
     return true;
@@ -374,6 +376,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   }
 
   if (customId === "btn:enzo:clock_refresh") {
+    updateTaskTimerFollowUp(userId, opts => interaction.followUp(opts));
     const { embed, components } = await buildLiveClockCard(userId, interaction.user.username);
     await interaction.update({ embeds: [embed], components });
     return true;
@@ -660,6 +663,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       } else {
         await pauseTaskTimer(userId);
       }
+      updateTaskTimerFollowUp(userId, opts => interaction.followUp(opts));
 
       const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
       await interaction.editReply({ embeds: [embed], components, files });
