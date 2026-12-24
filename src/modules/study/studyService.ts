@@ -272,13 +272,37 @@ export async function deliverTimerAlert(params: {
   payload: ReturnType<typeof buildTimerCompletionPayload>;
   ephemeralFollowUp?: (options: any) => Promise<any>;
 }): Promise<void> {
-  // Strictly dismissible in the same channel (no public channel messages, no DMs)
+  // 1. Try dismissible in-channel follow-up first (works whenever interaction token is <= 15m old)
   if (params.ephemeralFollowUp) {
     try {
       await params.ephemeralFollowUp({ ...params.payload, ephemeral: true });
       return;
     } catch {
-      // Token expired (>15m) — user can click Refresh on their board to view the dismissible completion card
+      // Interaction token expired (>15m) — fall back to private DM, then auto-deleting channel ping
+    }
+  }
+
+  // 2. Private DM fallback for >15m timers
+  try {
+    const user = await params.client.users.fetch(params.userId);
+    await user.send(params.payload);
+    return;
+  } catch {
+    // User has DMs disabled — fall back to auto-deleting channel ping
+  }
+
+  // 3. Auto-deleting channel ping fallback (60s) if DMs are closed
+  if (params.channelId) {
+    try {
+      const channel = await params.client.channels.fetch(params.channelId).catch(() => null);
+      if (channel && channel.isSendable()) {
+        const sent = await channel.send(params.payload);
+        setTimeout(() => {
+          sent.delete().catch(() => null);
+        }, 60_000);
+      }
+    } catch {
+      // Ignore if channel is unavailable
     }
   }
 }
