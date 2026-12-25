@@ -296,13 +296,15 @@ export async function buildEnzoDashboard(
 
   const { dayStartUtc } = getProductivityDayInfo();
   const now = new Date();
+  // Tasks with no deadline or future deadlines stay in Your tasks; only deadline-passed tasks move to Pending tasks
   const todayTasks = pendingTasks
-    .filter(t => (t.deadline ? t.deadline >= now : t.createdAt >= dayStartUtc))
+    .filter(t => !t.deadline || t.deadline >= now)
     .sort(byPriority);
   const previousTasks = pendingTasks
-    .filter(t => (t.deadline ? t.deadline < now : t.createdAt < dayStartUtc))
+    .filter(t => Boolean(t.deadline && t.deadline < now))
     .sort(byPriority);
   const orderedTasks = [...todayTasks, ...previousTasks];
+  const completedToday = completedTasks.filter(t => t.completedAt && t.completedAt >= dayStartUtc);
 
   const embed = new EmbedBuilder()
     .setColor(hasAnyTimer ? THEME.SUCCESS : COZY_PURPLE)
@@ -339,11 +341,26 @@ export async function buildEnzoDashboard(
     sections.push(`**Your tasks :**\n*No tasks for today yet.*`);
   }
 
-  // Section 2: Pending tasks (from previous days, if any)
+  // Section 2: Pending tasks (deadline passed, if any)
   if (previousTasks.length > 0) {
     const lines = previousTasks.slice(0, 10).map(formatTaskLine).join("\n");
     const overflow = previousTasks.length > 10 ? `\n*+${previousTasks.length - 10} more...*` : "";
     sections.push(`**Pending tasks :**\n${lines}${overflow}`);
+  }
+
+  // Section 3: Completed today (preserved with Est & Recorded time)
+  if (completedToday.length > 0) {
+    const lines = completedToday
+      .slice(0, 10)
+      .map(t => {
+        const extras: string[] = [];
+        if (t.estimatedMinutes) extras.push(`Est: \`${t.estimatedMinutes}m\``);
+        extras.push(`Recorded: \`${t.actualDurationSeconds > 0 ? formatDuration(t.actualDurationSeconds) : "0m"}\``);
+        return `✅ ~~${t.title}~~ — ${extras.join(" • ")}`;
+      })
+      .join("\n");
+    const overflow = completedToday.length > 10 ? `\n*+${completedToday.length - 10} more...*` : "";
+    sections.push(`**Completed today :**\n${lines}${overflow}`);
   }
 
   // Compact Timer UI (shown at bottom when a timer is active)
