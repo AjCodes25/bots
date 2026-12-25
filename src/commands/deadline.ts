@@ -7,6 +7,8 @@ import {
   TextDisplayBuilder,
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
+  SeparatorBuilder,
+  SeparatorSpacingSize,
   MessageFlags,
   type ChatInputCommandInteraction
 } from "discord.js";
@@ -33,6 +35,36 @@ function getLocalDayKey(date: Date, timeZone: string): string {
   }
 }
 
+function formatDayHeaderDate(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short",
+      month: "short",
+      day: "numeric"
+    }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Kolkata",
+      weekday: "short",
+      month: "short",
+      day: "numeric"
+    }).format(date);
+  }
+}
+
+function priorityBadge(priority: string): string {
+  switch (priority.toLowerCase()) {
+    case "high":
+      return "🔴";
+    case "low":
+      return "🟢";
+    case "medium":
+    default:
+      return "🟡";
+  }
+}
+
 export const deadlineCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("deadline")
@@ -47,9 +79,9 @@ export const deadlineCommand: BotCommand = {
 
     const tz = profile.timezone || "Asia/Kolkata";
     const now = new Date();
-    const dayKeys = [0, 1, 2, 3].map(offset =>
-      getLocalDayKey(new Date(now.getTime() + offset * 24 * 60 * 60 * 1000), tz)
-    );
+    const dayOffsets = [0, 1, 2, 3];
+    const dayDates = dayOffsets.map(offset => new Date(now.getTime() + offset * 24 * 60 * 60 * 1000));
+    const dayKeys = dayDates.map(d => getLocalDayKey(d, tz));
 
     const buckets: Record<number, typeof pending> = { 0: [], 1: [], 2: [], 3: [] };
     for (const task of pending) {
@@ -61,14 +93,21 @@ export const deadlineCommand: BotCommand = {
       }
     }
 
+    for (const idx of dayOffsets) {
+      buckets[idx]!.sort((a, b) => a.deadline!.getTime() - b.deadline!.getTime());
+    }
+
+    const totalUpcoming = dayOffsets.reduce((sum, idx) => sum + buckets[idx]!.length, 0);
+
     const formatBucket = (tasks: typeof pending) => {
-      if (tasks.length === 0) return "*No tasks*";
+      if (tasks.length === 0) return "> *No deadlines scheduled.*";
       return tasks
         .map(t => {
           const unix = Math.floor(t.deadline!.getTime() / 1000);
-          const est = t.estimatedMinutes ? ` • Est: \`${t.estimatedMinutes}m\`` : "";
-          const rec = t.actualDurationSeconds > 0 ? ` • Recorded: \`${formatDuration(t.actualDurationSeconds)}\`` : "";
-          return `• **${t.title}** — <t:${unix}:t> (<t:${unix}:R>)${est}${rec}`;
+          const meta: string[] = [`⏰ <t:${unix}:t> (<t:${unix}:R>)`];
+          if (t.estimatedMinutes) meta.push(`Est \`${t.estimatedMinutes}m\``);
+          if (t.actualDurationSeconds > 0) meta.push(`Rec \`${formatDuration(t.actualDurationSeconds)}\``);
+          return `> ${priorityBadge(t.priority)} **${t.title}**\n> ↳ ${meta.join(" • ")}`;
         })
         .join("\n");
     };
@@ -80,18 +119,15 @@ export const deadlineCommand: BotCommand = {
       files.push(new AttachmentBuilder(bannerPath, { name: "enzo_deadline_banner.png" }));
     }
 
-    const body = [
-      `**• Today**\n${formatBucket(buckets[0]!)}`,
-      `**• Tomorrow**\n${formatBucket(buckets[1]!)}`,
-      `**• In 2 Days**\n${formatBucket(buckets[2]!)}`,
-      `**• In 3 Days**\n${formatBucket(buckets[3]!)}`,
-      `*Timezone: ${tz}*`
-    ].join("\n\n");
+    const dayLabels = ["📅 Today", "📆 Tomorrow", "🗓️ In 2 Days", "🗓️ In 3 Days"];
+    const sections = dayOffsets.map(
+      idx => `**${dayLabels[idx]}** *(${formatDayHeaderDate(dayDates[idx]!, tz)})*\n${formatBucket(buckets[idx]!)}`
+    );
 
     const container = new ContainerBuilder()
       .setAccentColor(0x8B5CF6)
       .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(`### 📅 Deadline • ${interaction.user.username}`)
+        new TextDisplayBuilder().setContent(`### 📅 Upcoming Deadlines • ${interaction.user.username}`)
       );
 
     if (hasBanner) {
@@ -102,7 +138,19 @@ export const deadlineCommand: BotCommand = {
       );
     }
 
-    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(body));
+    container
+      .addSeparatorComponents(
+        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
+      )
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(sections.join("\n\n")))
+      .addSeparatorComponents(
+        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
+      )
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `*📌 ${totalUpcoming} upcoming ${totalUpcoming === 1 ? "task" : "tasks"} (next 4 days)  •  🕒 ${tz}*`
+        )
+      );
 
     await interaction.reply({
       components: [container],
