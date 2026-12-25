@@ -13,8 +13,60 @@ interface ValidationResult {
   reason?: string;
 }
 
+const INTRO_TEMPLATE_COPYABLE = `\`\`\`
+Introduce Yourself ♡
+
+- Name
+[Your name or nickname]
+
+- Age
+[Your age]
+
+- Country & Timezone
+[e.g., India, IST]
+
+- Profession
+[What you study or do]
+
+- Hobbies & Interests
+[Things you enjoy]
+
+- About Me
+[A little about yourself and what brings you here]
+\`\`\``;
+
 export function validateMessageAgainstTemplate(content: string, templateName: string): ValidationResult {
   const lower = content.toLowerCase().trim();
+
+  if (templateName === "INTRODUCTIONS") {
+    if (!lower) {
+      return {
+        valid: false,
+        violationType: "UNRELATED",
+        reason: "Empty message. Please use the introduction template."
+      };
+    }
+
+    const hasName = /\bname\b|\bnickname\b/.test(lower);
+    const hasAge = /\bage\b/.test(lower);
+    const hasCountry = /\bcountry\b|\btimezone\b|\btz\b/.test(lower);
+    const hasProfession = /\bprofession\b|\bwork\b|\bstudy\b|\bstudent\b|\bpursuing\b/.test(lower);
+    const hasHobbies = /\bhobbies\b|\binterests\b/.test(lower);
+    const hasAbout = /\babout\s*me\b|\babout\b/.test(lower);
+
+    const score = [hasName, hasAge, hasCountry, hasProfession, hasHobbies, hasAbout].filter(Boolean).length;
+    const isUnfilledPlaceholder = lower.includes("[your name or nickname]") || lower.includes("[your age]");
+
+    if (score >= 4 && !isUnfilledPlaceholder) {
+      return { valid: true };
+    }
+
+    return {
+      valid: false,
+      violationType: "INCORRECT_FORMAT",
+      reason: "Please follow the #introductions template."
+    };
+  }
 
   // If message is very short (under 25 characters) or casual greeting, it's unrelated
   if (lower.length < 25) {
@@ -22,25 +74,6 @@ export function validateMessageAgainstTemplate(content: string, templateName: st
       valid: false,
       violationType: "UNRELATED",
       reason: "Message was too short or did not follow the channel's designated purpose."
-    };
-  }
-
-  if (templateName === "INTRODUCTIONS") {
-    // Check for presence of introductory headers
-    const hasName = lower.includes("name") || lower.includes("nickname");
-    const hasGoals = lower.includes("work") || lower.includes("working towards") || lower.includes("improve") || lower.includes("student");
-    const hasHobbies = lower.includes("interests") || lower.includes("hobbies") || lower.includes("gain") || lower.includes("about");
-    const hasNumbers = lower.includes("1.") || lower.includes("2.");
-
-    const score = [hasName, hasGoals, hasHobbies, hasNumbers].filter(Boolean).length;
-    if (score >= 2) {
-      return { valid: true };
-    }
-
-    return {
-      valid: false,
-      violationType: "INCORRECT_FORMAT",
-      reason: "Missing required introduction fields. Please use the pinned introduction template."
     };
   }
 
@@ -96,11 +129,8 @@ export async function enforceTemplateOnMessage(message: Message): Promise<boolea
   const channelId = message.channel.id;
   const channelName = ("name" in message.channel ? (message.channel as any).name : "").toLowerCase();
 
-  // Introductions module is disabled — never delete or enforce templates in #introductions
-  if (channelName.includes("introduction")) return false;
-
   // Check if this channel is in TemplateChannel table or matches known channel names
-  let templateChannel = await prisma.templateChannel.findUnique({
+  const templateChannel = await prisma.templateChannel.findUnique({
     where: { channelId }
   });
 
@@ -108,11 +138,12 @@ export async function enforceTemplateOnMessage(message: Message): Promise<boolea
 
   // Auto-detect template channels by name if not explicitly configured in DB
   if (!templateName) {
-    if (channelName.includes("weekly-goal")) templateName = "WEEKLY_GOALS";
+    if (channelName.includes("introduction")) templateName = "INTRODUCTIONS";
+    else if (channelName.includes("weekly-goal")) templateName = "WEEKLY_GOALS";
     else if (channelName.includes("12-week")) templateName = "12_WEEK_YEAR";
   }
 
-  if (!templateName || templateName === "INTRODUCTIONS") return false;
+  if (!templateName) return false;
 
   const result = validateMessageAgainstTemplate(message.content, templateName);
   if (result.valid) return false; // Message complies!
@@ -156,6 +187,34 @@ export async function enforceTemplateOnMessage(message: Message): Promise<boolea
         source: "IVY_TEMPLATE_ENFORCER"
       }
     });
+
+    // For #introductions, DM the user directly with the copyable introduction template
+    if (templateName === "INTRODUCTIONS") {
+      const dmSent = await message.author
+        .send({
+          content:
+            `Hey <@${message.author.id}>! Your message in <#${channelId}> was removed because it didn't follow the introduction template.\n` +
+            `This is the introduction template — please go through it, fill it out, and repost it there:\n` +
+            INTRO_TEMPLATE_COPYABLE
+        })
+        .then(() => true)
+        .catch(() => false);
+
+      if (!dmSent && "send" in message.channel) {
+        const fallbackNotice = await (message.channel as any)
+          .send({
+            content: `⚠️ <@${message.author.id}>, please follow the introduction template in <#1571090972152963112> (I couldn't DM you because your DMs are closed).`
+          })
+          .catch(() => null);
+        if (fallbackNotice) {
+          setTimeout(() => {
+            fallbackNotice.delete().catch(() => null);
+          }, 15000);
+        }
+      }
+
+      return true;
+    }
 
     // 4. Send automated warning message tagging member
     const warningEmbed = new EmbedBuilder()
