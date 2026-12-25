@@ -115,9 +115,6 @@ export const timerCommand: BotCommand = {
 
     if (hasActive) {
       const { embed: liveEmbed } = await buildLiveClockCard(userId, interaction.user.username);
-      if (files.length > 0) {
-        liveEmbed.setThumbnail("attachment://enzo_timer_cat.png");
-      }
 
       const controlRow = components[1]!;
       if (activeTask) {

@@ -796,11 +796,10 @@ export function buildPomodoroStartedCard(
   components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
   files: AttachmentBuilder[];
 } {
-  const timerCatPath = path.join(process.cwd(), "assets", "images", "enzo_timer_cat.png");
+  const timerBannerPath = path.join(process.cwd(), "assets", "images", "enzo_timer_banner.jpg");
   const files: AttachmentBuilder[] = [];
-  const hasTimerCat = fs.existsSync(timerCatPath);
-  if (hasTimerCat) {
-    files.push(new AttachmentBuilder(timerCatPath, { name: "enzo_timer_cat.png" }));
+  if (fs.existsSync(timerBannerPath)) {
+    files.push(new AttachmentBuilder(timerBannerPath, { name: "enzo_timer_banner.jpg" }));
   }
 
   const endsUnix = Math.floor(endsAt.getTime() / 1000);
@@ -818,9 +817,7 @@ export function buildPomodoroStartedCard(
     )
     .setFooter({ text: "🔒 Stay locked in! 💪" });
 
-  if (hasTimerCat) {
-    embed.setThumbnail("attachment://enzo_timer_cat.png");
-  }
+  // Keep enzo_timer_banner.jpg as a message attachment so Discord renders it above the embed
 
   const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
     new ButtonBuilder()
@@ -854,11 +851,10 @@ export function buildPomodoroPresetMenu(
   components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
   files: AttachmentBuilder[];
 } {
-  const timerCatPath = path.join(process.cwd(), "assets", "images", "enzo_timer_cat.png");
+  const timerBannerPath = path.join(process.cwd(), "assets", "images", "enzo_timer_banner.jpg");
   const files: AttachmentBuilder[] = [];
-  const hasTimerCat = fs.existsSync(timerCatPath);
-  if (hasTimerCat) {
-    files.push(new AttachmentBuilder(timerCatPath, { name: "enzo_timer_cat.png" }));
+  if (fs.existsSync(timerBannerPath)) {
+    files.push(new AttachmentBuilder(timerBannerPath, { name: "enzo_timer_banner.jpg" }));
   }
 
   const embed = new EmbedBuilder()
@@ -870,9 +866,7 @@ export function buildPomodoroPresetMenu(
       "Pick a preset, custom timer, or one of today's tasks:"
     );
 
-  if (hasTimerCat) {
-    embed.setThumbnail("attachment://enzo_timer_cat.png");
-  }
+  // Keep enzo_timer_banner.jpg as a message attachment so Discord renders it above the embed
 
   const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
     new ButtonBuilder()
