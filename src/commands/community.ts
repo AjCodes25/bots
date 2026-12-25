@@ -5,6 +5,7 @@ import {
   ButtonBuilder,
   ButtonStyle,
   PermissionFlagsBits,
+  MessageFlags,
   type ChatInputCommandInteraction
 } from "discord.js";
 import type { BotCommand } from "../types/command.js";
@@ -17,7 +18,7 @@ import {
   joinChallenge
 } from "../modules/community/communityService.js";
 import { getUserProfile } from "../modules/users/userService.js";
-import { buildWeeklyFocusLeaderboardEmbed } from "../modules/community/weeklyLeaderboardScheduler.js";
+import { buildWeeklyFocusLeaderboardV2Payload } from "../modules/community/weeklyLeaderboardScheduler.js";
 import { THEME } from "../utils/theme.js";
 
 export function buildCommunityPanel(username: string): {
@@ -217,8 +218,8 @@ export const leaderboardCommand: BotCommand = {
     .setDescription("View top Bizzies community members by focus time & tasks"),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    await interaction.deferReply({ ephemeral: true });
-    const embed = await buildWeeklyFocusLeaderboardEmbed(interaction.guild?.name ?? "Server");
-    await interaction.editReply({ embeds: [embed] });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const payload = await buildWeeklyFocusLeaderboardV2Payload(interaction.guild?.name ?? "Server");
+    await interaction.editReply({ ...payload, flags: MessageFlags.IsComponentsV2 });
   }
 };

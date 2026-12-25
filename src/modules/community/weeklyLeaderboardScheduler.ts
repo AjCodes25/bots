@@ -1,4 +1,17 @@
-import { EmbedBuilder, type Client } from "discord.js";
+import fs from "fs";
+import path from "path";
+import {
+  EmbedBuilder,
+  AttachmentBuilder,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
+  SeparatorBuilder,
+  SeparatorSpacingSize,
+  MessageFlags,
+  type Client
+} from "discord.js";
 import { prisma } from "../../database/prisma.js";
 import { formatDuration } from "../../bots/enzo/modules/taskTimerService.js";
 
@@ -88,6 +101,49 @@ export async function buildWeeklyFocusLeaderboardEmbed(guildName: string): Promi
   return embed;
 }
 
+export async function buildWeeklyFocusLeaderboardV2Payload(guildName: string): Promise<{
+  components: ContainerBuilder[];
+  files: AttachmentBuilder[];
+}> {
+  const embed = await buildWeeklyFocusLeaderboardEmbed(guildName);
+  const bannerPath = path.join(process.cwd(), "assets", "images", "enzo_leaderboard_banner.png");
+  const files: AttachmentBuilder[] = [];
+  const hasBanner = fs.existsSync(bannerPath);
+  if (hasBanner) {
+    files.push(new AttachmentBuilder(bannerPath, { name: "enzo_leaderboard_banner.png" }));
+  }
+
+  const container = new ContainerBuilder()
+    .setAccentColor(COZY_PURPLE)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent("### 🏆 Weekly Focus Leaderboard")
+    );
+
+  if (hasBanner) {
+    container.addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems(
+        new MediaGalleryItemBuilder().setURL("attachment://enzo_leaderboard_banner.png")
+      )
+    );
+  }
+
+  container
+    .addSeparatorComponents(
+      new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
+    )
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(embed.data.description ?? "")
+    )
+    .addSeparatorComponents(
+      new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
+    )
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent("*Enzo • Weekly Focus & Tasks • Every Saturday at 5:00 PM 💜*")
+    );
+
+  return { components: [container], files };
+}
+
 export function initWeeklyLeaderboardScheduler(client: Client): void {
   const targetDay = parseInt(process.env.LEADERBOARD_DAY ?? "6", 10); // 6 = Saturday
   const targetHour = parseInt(process.env.LEADERBOARD_HOUR ?? "17", 10); // 17 = 5 PM
@@ -115,8 +171,8 @@ export function initWeeklyLeaderboardScheduler(client: Client): void {
       if (!channel || !channel.isSendable()) continue;
 
       lastSentWeekByGuild.set(guild.id, weekKey);
-      const embed = await buildWeeklyFocusLeaderboardEmbed(guild.name);
-      await channel.send({ embeds: [embed] }).catch(console.error);
+      const payload = await buildWeeklyFocusLeaderboardV2Payload(guild.name);
+      await channel.send({ ...payload, flags: MessageFlags.IsComponentsV2 }).catch(console.error);
     }
   }, 30_000);
 
