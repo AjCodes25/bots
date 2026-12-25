@@ -351,9 +351,20 @@ async function postNightCheckinToChannel(client: Client, dateKey: string): Promi
     );
     if (!channel || !channel.isSendable()) continue;
 
+    // Persistent DB guard: survive all bot restarts/deploys so Night Check-In posts at most ONCE per day
+    const alreadyRanInDb = await prisma.dailyCheckin
+      .findFirst({
+        where: { userId: guild.id, date: dateKey, type: "NIGHT_AUTO" }
+      })
+      .catch(() => null);
+    if (alreadyRanInDb) {
+      lastSentDateByGuild.set(guild.id, dateKey);
+      continue;
+    }
+
     // Prevent duplicate posts after bot restarts/deploys by checking recent channel history for today's dateKey
     if ("messages" in channel && channel.messages) {
-      const recent = await channel.messages.fetch({ limit: 30 }).catch(() => null);
+      const recent = await channel.messages.fetch({ limit: 50 }).catch(() => null);
       if (recent && typeof recent.some === "function") {
         const alreadyPostedToday = recent.some((m: Message) => {
           if (client.user && m.author.id !== client.user.id) return false;
@@ -362,12 +373,18 @@ async function postNightCheckinToChannel(client: Client, dateKey: string): Promi
         });
         if (alreadyPostedToday) {
           lastSentDateByGuild.set(guild.id, dateKey);
+          await prisma.dailyCheckin
+            .create({ data: { userId: guild.id, date: dateKey, type: "NIGHT_AUTO" } })
+            .catch(() => null);
           continue;
         }
       }
     }
 
     lastSentDateByGuild.set(guild.id, dateKey);
+    await prisma.dailyCheckin
+      .create({ data: { userId: guild.id, date: dateKey, type: "NIGHT_AUTO" } })
+      .catch(() => null);
 
     for (const u of activeUsers) {
       const isMember =
@@ -375,13 +392,12 @@ async function postNightCheckinToChannel(client: Client, dateKey: string): Promi
         (await guild.members.fetch(u.userId).then(() => true).catch(() => false));
       if (!isMember) continue;
 
-      const { embed, components } = await buildNightCheckinSummaryCard(u.userId, u.username);
-      const sent = await channel
-        .send({ content: `<@${u.userId}>`, embeds: [embed], components })
-        .catch(() => null);
-      if (sent) {
-        publicNightSummaryMessages.set(`${channel.id}:${u.userId}`, sent.id);
-      }
+      await upsertPublicNightCheckinSummary(
+        channel as any,
+        u.userId,
+        u.username,
+        client.user?.id
+      );
     }
   }
 }
