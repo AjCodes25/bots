@@ -16,14 +16,19 @@ interface ValidationResult {
 const INTRO_TEMPLATE_COPYABLE = `\`\`\`
 - Name
 [Your name or nickname]
+
 - Age
 [Your age]
+
 - Country & Timezone
 [e.g., India, IST]
+
 - Profession
 [What do you do]
+
 - Hobbies & Interests
 [Things you enjoy]
+
 - About Me
 [A little about yourself]
 \`\`\``;
