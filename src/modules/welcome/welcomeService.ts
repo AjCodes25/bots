@@ -43,10 +43,9 @@ export function buildWelcomeLine(
   member: GuildMember,
   settings?: GuildSettings
 ): string {
-  const base = settings?.welcomeMessage
+  return settings?.welcomeMessage
     ? formatTemplate(settings.welcomeMessage, member)
     : `Heyy <@${member.id}>! Welcome to **${member.guild.name}** ♡ Glad to have you here!`;
-  return `${base}\nCheck <#1580932264437612554>, good luck on your self-improvement journey ✨`;
 }
 
 async function resolveWelcomeChannel(guild: Guild, settings: GuildSettings) {
