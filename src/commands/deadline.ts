@@ -4,107 +4,80 @@ import {
   type ChatInputCommandInteraction
 } from "discord.js";
 import type { BotCommand } from "../types/command.js";
-import {
-  getUserTasks,
-  rescheduleTask,
-  parseDeadlineInput,
-  buildTaskListEmbed
-} from "../modules/tasks/taskService.js";
+import { getUserTasks } from "../modules/tasks/taskService.js";
 import { getUserProfile } from "../modules/users/userService.js";
+import { formatDuration } from "../bots/enzo/modules/taskTimerService.js";
+
+function getLocalDayKey(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(date);
+  }
+}
 
 export const deadlineCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("deadline")
-    .setDescription("Track deadlines and view reminder settings")
-    .addStringOption(opt =>
-      opt
-        .setName("action")
-        .setDescription("Choose what to do")
-        .addChoices(
-          { name: "🗓️ Upcoming (7d)", value: "upcoming" },
-          { name: "📅 Today", value: "today" },
-          { name: "🔄 Reschedule", value: "reschedule" },
-          { name: "⚙️ Settings", value: "settings" }
-        )
-        .setRequired(true)
-    )
-    .addStringOption(opt =>
-      opt
-        .setName("reschedule_to")
-        .setDescription("For Reschedule: '<id> <new_time>' (e.g. '1 2h' or '3 1d')")
-        .setRequired(false)
-    ),
+    .setDescription("View your upcoming task deadlines grouped by date"),
 
   async execute(interaction: ChatInputCommandInteraction) {
     const userId = interaction.user.id;
-    const action = interaction.options.getString("action", true);
-    const rescheduleInput = interaction.options.getString("reschedule_to")?.trim();
+    const [pending, profile] = await Promise.all([
+      getUserTasks(userId, "PENDING"),
+      getUserProfile(userId)
+    ]);
 
-    if (action === "reschedule") {
-      if (!rescheduleInput) {
-        await interaction.reply({
-          content: "⚠️ Provide `reschedule_to` as `<task_id> <new_time>` — e.g. `/deadline action:🔄 Reschedule reschedule_to:1 2h`.",
-          ephemeral: true
-        });
-        return;
-      }
-
-      const parts = rescheduleInput.split(/\s+/);
-      const taskId = parseInt(parts[0] ?? "", 10);
-      const newTimeStr = parts.slice(1).join(" ");
-      const newDeadline = newTimeStr ? parseDeadlineInput(newTimeStr) : null;
-
-      if (isNaN(taskId) || !newDeadline) {
-        await interaction.reply({
-          content: "⚠️ Format: `<task_id> <new_time>` — e.g. `1 2h` or `3 1d`.",
-          ephemeral: true
-        });
-        return;
-      }
-
-      const updated = await rescheduleTask(taskId, userId, newDeadline);
-      if (!updated) {
-        await interaction.reply({ content: `⚠️ Task #${taskId} not found.`, ephemeral: true });
-        return;
-      }
-
-      await interaction.reply({
-        content: `🔄 Rescheduled **#${updated.id}: ${updated.title}** to <t:${Math.floor(newDeadline.getTime() / 1000)}:R>.`,
-        ephemeral: true
-      });
-      return;
-    }
-
-    if (action === "settings") {
-      const profile = await getUserProfile(userId);
-      const embed = new EmbedBuilder()
-        .setColor(0x8B5CF6)
-        .setTitle("⚙️ Deadline & Reminder Settings")
-        .setDescription(
-          `• **DM Reminders:** ${profile.dmReminders ? "🟢 On" : "⚪ Off"}\n` +
-          `• **Leaderboard:** ${profile.shareOnLeaderboard ? "🟢 Visible" : "⚪ Hidden"}\n` +
-          `• **Timezone:** \`${profile.timezone}\``
-        );
-      await interaction.reply({ embeds: [embed], ephemeral: true });
-      return;
-    }
-
-    if (action === "upcoming") {
-      const now = new Date();
-      const in7Days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-      const pending = await getUserTasks(userId, "PENDING");
-      const upcoming = pending.filter(t => t.deadline && t.deadline >= now && t.deadline <= in7Days);
-      const { embed, components } = buildTaskListEmbed(upcoming, "🗓️ Upcoming Deadlines (Next 7 Days)", interaction.user.username, userId);
-      await interaction.reply({ embeds: [embed], components, ephemeral: true });
-      return;
-    }
-
-    // today
+    const tz = profile.timezone || "Asia/Kolkata";
     const now = new Date();
-    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
-    const pending = await getUserTasks(userId, "PENDING");
-    const todayTasks = pending.filter(t => t.deadline && t.deadline <= endOfToday);
-    const { embed, components } = buildTaskListEmbed(todayTasks, "📅 Deadlines Due Today", interaction.user.username, userId);
-    await interaction.reply({ embeds: [embed], components, ephemeral: true });
+    const dayKeys = [0, 1, 2, 3].map(offset =>
+      getLocalDayKey(new Date(now.getTime() + offset * 24 * 60 * 60 * 1000), tz)
+    );
+
+    const buckets: Record<number, typeof pending> = { 0: [], 1: [], 2: [], 3: [] };
+    for (const task of pending) {
+      if (!task.deadline) continue;
+      const key = getLocalDayKey(task.deadline, tz);
+      const idx = dayKeys.indexOf(key);
+      if (idx !== -1) {
+        buckets[idx]!.push(task);
+      }
+    }
+
+    const formatBucket = (tasks: typeof pending) => {
+      if (tasks.length === 0) return "*No tasks*";
+      return tasks
+        .map(t => {
+          const unix = Math.floor(t.deadline!.getTime() / 1000);
+          const est = t.estimatedMinutes ? ` • Est: \`${t.estimatedMinutes}m\`` : "";
+          const rec = t.actualDurationSeconds > 0 ? ` • Recorded: \`${formatDuration(t.actualDurationSeconds)}\`` : "";
+          return `• **${t.title}** — <t:${unix}:t> (<t:${unix}:R>)${est}${rec}`;
+        })
+        .join("\n");
+    };
+
+    const embed = new EmbedBuilder()
+      .setColor(0x8B5CF6)
+      .setTitle("📅 Deadline")
+      .addFields(
+        { name: "• Today", value: formatBucket(buckets[0]!), inline: false },
+        { name: "• Tomorrow", value: formatBucket(buckets[1]!), inline: false },
+        { name: "• In 2 Days", value: formatBucket(buckets[2]!), inline: false },
+        { name: "• In 3 Days", value: formatBucket(buckets[3]!), inline: false }
+      )
+      .setFooter({ text: `Timezone: ${tz}` })
+      .setTimestamp();
+
+    await interaction.reply({ embeds: [embed], ephemeral: true });
   }
 };

@@ -295,8 +295,13 @@ export async function buildEnzoDashboard(
   const byPriority = (a: Task, b: Task) => priorityRank(a.priority) - priorityRank(b.priority);
 
   const { dayStartUtc } = getProductivityDayInfo();
-  const todayTasks = pendingTasks.filter(t => t.createdAt >= dayStartUtc).sort(byPriority);
-  const previousTasks = pendingTasks.filter(t => t.createdAt < dayStartUtc).sort(byPriority);
+  const now = new Date();
+  const todayTasks = pendingTasks
+    .filter(t => (t.deadline ? t.deadline >= now : t.createdAt >= dayStartUtc))
+    .sort(byPriority);
+  const previousTasks = pendingTasks
+    .filter(t => (t.deadline ? t.deadline < now : t.createdAt < dayStartUtc))
+    .sort(byPriority);
   const orderedTasks = [...todayTasks, ...previousTasks];
 
   const embed = new EmbedBuilder()

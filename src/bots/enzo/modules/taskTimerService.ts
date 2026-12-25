@@ -1,7 +1,7 @@
 import { prisma } from "../../../database/prisma.js";
 import type { Task, TimerSession } from "../../../generated/prisma/client.js";
 import { checkAndAwardMilestones } from "./milestoneService.js";
-import { buildTimerCompletionPayload, buildTimerCheckpointPayload, deliverTimerAlert } from "../../../modules/study/studyService.js";
+import { buildTimerCompletionPayload, buildTimerCheckpointPayload, deliverTimerAlert, cancelStudySession } from "../../../modules/study/studyService.js";
 import { Events, type Client } from "discord.js";
 
 const TASK_SEGMENT_MS = 14 * 60 * 1000;
@@ -230,7 +230,8 @@ export async function startTaskTimer(params: {
   client?: Client;
   ephemeralFollowUp?: (options: any) => Promise<any>;
 }): Promise<{ success: boolean; session?: TimerSession; task?: Task; error?: string }> {
-  // 1. If an active or paused timer exists, finalize and record its elapsed time before starting the new one
+  // 1. Auto-stop and record any running study/Pomodoro or task timer before starting the new one
+  cancelStudySession(params.userId, true);
   const existing = await getActiveOrPausedUserTimer(params.userId);
   if (existing) {
     await stopTaskTimer(params.userId, params.client);

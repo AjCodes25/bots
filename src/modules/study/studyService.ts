@@ -184,23 +184,36 @@ export function buildTimerCompletionPayload(params: {
     };
   }
 
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:add_time_more`)
-      .setLabel("Add More Time")
-      .setEmoji("➕")
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId(params.taskId ? `btn:enzo:task_in_progress_${params.taskId}` : `btn:enzo:task_in_progress`)
-      .setLabel("Mark Incomplete")
-      .setEmoji("⏳")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(params.taskId ? `btn:enzo:task_done_${params.taskId}` : `btn:enzo:task_done_picker`)
-      .setLabel("Mark Completed")
-      .setEmoji("✅")
-      .setStyle(ButtonStyle.Success)
-  );
+  const row = params.taskId
+    ? new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:add_time_more`)
+          .setLabel("Add More Time")
+          .setEmoji("➕")
+          .setStyle(ButtonStyle.Primary),
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:task_in_progress_${params.taskId}`)
+          .setLabel("Mark Incomplete")
+          .setEmoji("⏳")
+          .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:task_done_${params.taskId}`)
+          .setLabel("Mark Completed")
+          .setEmoji("✅")
+          .setStyle(ButtonStyle.Success)
+      )
+    : new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:add_time_more`)
+          .setLabel("Add More Time")
+          .setEmoji("➕")
+          .setStyle(ButtonStyle.Primary),
+        new ButtonBuilder()
+          .setCustomId(`study_break_5_${params.userId}`)
+          .setLabel("5m Break")
+          .setEmoji("☕")
+          .setStyle(ButtonStyle.Secondary)
+      );
 
   return {
     content: `<@${params.userId}> Your timer is completed! (**${params.label}** — ${params.durationMinutes}m)`,

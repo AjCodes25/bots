@@ -6,12 +6,12 @@ import { antiSpamCommand } from "./antispam.js";
 import { remindCommand } from "./remind.js";
 import { addCommand } from "./add.js";
 import { mytaskCommand, findmytaskCommand } from "./mytask.js";
+import { completedCommand, incompleteCommand } from "./taskStatus.js";
 import { deadlineCommand } from "./deadline.js";
-import { productivityCommand, dashboardCommand } from "./productivity.js";
+import { dashboardCommand } from "./productivity.js";
 import { goalsCommand } from "./checkin.js";
-import { communityCommand, leaderboardCommand } from "./community.js";
+import { leaderboardCommand } from "./community.js";
 import { timerCommand } from "./timer.js";
-import { quietRoomCommand } from "../bots/enzo/commands/quietroom.js";
 import { instructionsCommand } from "../bots/ivy/commands/instructions.js";
 import { moderationCommand } from "../bots/ivy/commands/moderation.js";
 import { birthdayCommand } from "../bots/ivy/commands/birthday.js";
@@ -30,14 +30,13 @@ export const enzoCommands: BotCommand[] = [
   addCommand,
   mytaskCommand,
   findmytaskCommand,
+  completedCommand,
+  incompleteCommand,
   timerCommand,
   deadlineCommand,
-  productivityCommand,
   dashboardCommand,
   goalsCommand,
-  communityCommand,
-  leaderboardCommand,
-  quietRoomCommand
+  leaderboardCommand
 ];
 
 // Bot 02: Ivy (Moderation & Community Standards)
