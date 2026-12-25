@@ -8,6 +8,13 @@ import {
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   AttachmentBuilder,
+  ContainerBuilder,
+  SectionBuilder,
+  TextDisplayBuilder,
+  SeparatorBuilder,
+  SeparatorSpacingSize,
+  ThumbnailBuilder,
+  MessageFlags,
   type Message,
   type MessageActionRowComponentBuilder
 } from "discord.js";
@@ -260,8 +267,8 @@ export async function buildEnzoDashboard(
   userId: string,
   username: string
 ): Promise<{
-  embed: EmbedBuilder;
-  components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
+  flags: MessageFlags.IsComponentsV2;
+  components: ContainerBuilder[];
   files: AttachmentBuilder[];
 }> {
   const [pendingTasks, completedTasks, activeTimer, profile] = await Promise.all([
@@ -296,7 +303,6 @@ export async function buildEnzoDashboard(
 
   const { dayStartUtc } = getProductivityDayInfo();
   const now = new Date();
-  // Tasks with no deadline or future deadlines stay in Your tasks; only deadline-passed tasks move to Pending tasks
   const todayTasks = pendingTasks
     .filter(t => !t.deadline || t.deadline >= now)
     .sort(byPriority);
@@ -306,85 +312,58 @@ export async function buildEnzoDashboard(
   const orderedTasks = [...todayTasks, ...previousTasks];
   const completedToday = completedTasks.filter(t => t.completedAt && t.completedAt >= dayStartUtc);
 
-  const embed = new EmbedBuilder()
-    .setColor(hasAnyTimer ? THEME.SUCCESS : COZY_PURPLE)
-    .setAuthor({ name: `Enzo • ${username}` })
-    .setFooter({
-      text: profile.currentStreak > 0
-        ? `Stay productive! 💜 • 🔥 ${profile.currentStreak}d streak • ✅ ${completedTasks.length} done`
-        : "Enzo • Stay productive! 💜"
-    });
+  const container = new ContainerBuilder().setAccentColor(
+    hasAnyTimer ? THEME.SUCCESS : COZY_PURPLE
+  );
+
+  // 1. Header (Section with mascot thumbnail)
+  const subtitle =
+    profile.currentStreak > 0
+      ? `<@${userId}> • 🔥 ${profile.currentStreak}d streak • Stay focused 💜`
+      : `<@${userId}> • Stay focused, one step at a time 💜`;
 
   if (hasMascot) {
-    embed.setThumbnail("attachment://enzo_mascot.png");
-  }
-
-  const sections: string[] = [];
-
-  const activeTaskElapsedSec = activeTimer ? computeTaskElapsedSeconds(activeTimer) : 0;
-  const formatTaskLine = (t: Task) => {
-    const extras: string[] = [formatDraftPriority(t.priority)];
-    if (t.estimatedMinutes) extras.push(`Est: \`${t.estimatedMinutes}m\``);
-    const liveExtraSec = activeTimer && activeTimer.taskId === t.id ? activeTaskElapsedSec : 0;
-    const totalRecordedSec = (t.actualDurationSeconds ?? 0) + liveExtraSec;
-    extras.push(`Recorded: \`${totalRecordedSec > 0 ? formatDuration(totalRecordedSec) : "0m"}\``);
-    if (t.deadline) extras.push(`due <t:${Math.floor(t.deadline.getTime() / 1000)}:R>`);
-    return `☐ **${t.title}** — ${extras.join(" • ")}`;
-  };
-
-  // Section 1: Your tasks (for today)
-  if (todayTasks.length > 0) {
-    const lines = todayTasks.slice(0, 10).map(formatTaskLine).join("\n");
-    const overflow = todayTasks.length > 10 ? `\n*+${todayTasks.length - 10} more...*` : "";
-    sections.push(`**Your tasks :**\n${lines}${overflow}`);
+    const headerSection = new SectionBuilder()
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent("## 📋 Your Daily Tasks"),
+        new TextDisplayBuilder().setContent(subtitle)
+      )
+      .setThumbnailAccessory(new ThumbnailBuilder().setURL("attachment://enzo_mascot.png"));
+    container.addSectionComponents(headerSection);
   } else {
-    sections.push(`**Your tasks :**\n*No tasks for today yet.*`);
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent("## 📋 Your Daily Tasks"),
+      new TextDisplayBuilder().setContent(subtitle)
+    );
   }
 
-  // Section 2: Pending tasks (deadline passed, if any)
-  if (previousTasks.length > 0) {
-    const lines = previousTasks.slice(0, 10).map(formatTaskLine).join("\n");
-    const overflow = previousTasks.length > 10 ? `\n*+${previousTasks.length - 10} more...*` : "";
-    sections.push(`**Pending tasks :**\n${lines}${overflow}`);
-  }
-
-  // Section 3: Completed today (preserved with Est & Recorded time)
-  if (completedToday.length > 0) {
-    const lines = completedToday
-      .slice(0, 10)
-      .map(t => {
-        const extras: string[] = [];
-        if (t.estimatedMinutes) extras.push(`Est: \`${t.estimatedMinutes}m\``);
-        extras.push(`Recorded: \`${t.actualDurationSeconds > 0 ? formatDuration(t.actualDurationSeconds) : "0m"}\``);
-        return `✅ ~~${t.title}~~ — ${extras.join(" • ")}`;
-      })
-      .join("\n");
-    const overflow = completedToday.length > 10 ? `\n*+${completedToday.length - 10} more...*` : "";
-    sections.push(`**Completed today :**\n${lines}${overflow}`);
-  }
-
-  // Compact Timer UI (shown at bottom when a timer is active)
+  // 2. Active Timer Section (shown only when a timer is running/paused)
+  const activeTaskElapsedSec = activeTimer ? computeTaskElapsedSeconds(activeTimer) : 0;
   if (activeTimer) {
     const estMinutes = activeTimer.task?.estimatedMinutes && activeTimer.task.estimatedMinutes > 0
       ? activeTimer.task.estimatedMinutes
       : 25;
     const targetSeconds = estMinutes * 60;
-    const elapsedSeconds = activeTaskElapsedSec;
-    const totalRecordedSeconds = (activeTimer.task?.actualDurationSeconds ?? 0) + elapsedSeconds;
+    const totalRecordedSeconds = (activeTimer.task?.actualDurationSeconds ?? 0) + activeTaskElapsedSec;
     const remainingSeconds = Math.max(0, targetSeconds - totalRecordedSeconds);
     const taskTitle = activeTimer.task ? activeTimer.task.title : activeTimer.label;
     const progressBar = renderProgressBar(totalRecordedSeconds, targetSeconds);
     const isRunning = activeTimer.status === "RUNNING";
     const endsUnix = Math.floor(Date.now() / 1000) + remainingSeconds;
 
-    sections.push(
-      `⏱️ **${taskTitle}** • ${isRunning ? "🟢 Running" : "🟡 Paused"}\n` +
-      (isRunning
-        ? (remainingSeconds > 0
-            ? `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>) • Recorded \`${formatDuration(totalRecordedSeconds)}\`\n`
-            : `🔥 Overtime • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`)
-        : `⏸️ Paused • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`) +
-      `${progressBar}`
+    container.addSeparatorComponents(
+      new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
+    );
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `### ⏱ Currently Focusing\n` +
+        `**${taskTitle}**\n` +
+        `${isRunning ? "🟢 Running" : "🟡 Paused"}\n\n` +
+        `Elapsed: \`${formatDuration(totalRecordedSeconds)}\`\n` +
+        `Estimated: \`${estMinutes}m\`\n` +
+        (isRunning && remainingSeconds > 0 ? `Ends: <t:${endsUnix}:R>\n` : "") +
+        `\n${progressBar}`
+      )
     );
   } else if (studySession) {
     const totalSeconds = studySession.durationMinutes * 60;
@@ -392,121 +371,216 @@ export async function buildEnzoDashboard(
     const endsUnix = Math.floor(studySession.endsAt.getTime() / 1000);
     const progressBar = renderProgressBar(elapsedSeconds, totalSeconds);
 
-    sections.push(
-      `🍅 **${studySession.label}** • 🟢 Running\n` +
-      `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>)\n` +
-      `${progressBar}`
+    container.addSeparatorComponents(
+      new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
+    );
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `### ⏱ Currently Focusing\n` +
+        `**${studySession.label}**\n` +
+        `🟢 Running • Ends <t:${endsUnix}:R>\n\n` +
+        `${progressBar}`
+      )
     );
   }
 
-  embed.setDescription(sections.join("\n\n"));
-
-  const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
-
-  // Component 1 & 2: Clickable Checkbox Buttons (up to 10 tasks across 2 rows of 5)
-  if (orderedTasks.length > 0) {
-    const checkboxTasks = orderedTasks.slice(0, 10);
-    for (let i = 0; i < checkboxTasks.length; i += 5) {
-      const chunk = checkboxTasks.slice(i, i + 5);
-      const checkboxRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-        chunk.map(t =>
-          new ButtonBuilder()
-            .setCustomId(`btn:enzo:check_${t.id}_${userId}`)
-            .setLabel(`☐ ${t.title.slice(0, 75)}`)
-            .setStyle(ButtonStyle.Secondary)
-        )
-      );
-      components.push(checkboxRow);
+  // Helper to format each task as a clean multi-line mobile-friendly block
+  const formatTaskBlock = (t: Task): string => {
+    const liveExtraSec = activeTimer && activeTimer.taskId === t.id ? activeTaskElapsedSec : 0;
+    const totalRecordedSec = (t.actualDurationSeconds ?? 0) + liveExtraSec;
+    const lines = [
+      `**◻ ${t.title}**`,
+      `${formatDraftPriority(t.priority)} Priority`,
+      `⏱ Estimated: ${t.estimatedMinutes ? `${t.estimatedMinutes}m` : "Not set"}`,
+      `🕒 Recorded: ${totalRecordedSec > 0 ? formatDuration(totalRecordedSec) : "0m"}`
+    ];
+    if (t.deadline) {
+      lines.push(`📅 Due <t:${Math.floor(t.deadline.getTime() / 1000)}:R>`);
     }
+    return lines.join("\n");
+  };
 
-    // Overflow dropdown if there are more than 10 pending tasks
-    if (orderedTasks.length > 10) {
-      const checklistOptions = orderedTasks.slice(0, 25).map(t =>
-        new StringSelectMenuOptionBuilder()
-          .setLabel(`#${t.id}: ${t.title.slice(0, 80)}`)
-          .setDescription(`Priority: ${t.priority} | Est: ${t.estimatedMinutes ?? 0}m`)
-          .setValue(t.id.toString())
-          .setEmoji("☑️")
-      );
-
-      const checklistMenu = new StringSelectMenuBuilder()
-        .setCustomId(`menu:enzo:checklist:${userId}`)
-        .setPlaceholder("☑️ Bulk check off tasks (11+ tasks)...")
-        .setMinValues(1)
-        .setMaxValues(Math.min(orderedTasks.length, 25))
-        .addOptions(checklistOptions);
-
-      components.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(checklistMenu));
-    }
-  }
-
-  // Component 3: Single Clean Control Row
-  const row2 = new ActionRowBuilder<MessageActionRowComponentBuilder>();
-
-  row2.addComponents(
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:task_add:${userId}`)
-      .setLabel("➕ Add")
-      .setStyle(ButtonStyle.Primary)
+  // 3. Active Tasks
+  container.addSeparatorComponents(
+    new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
   );
 
-  if (pendingTasks.length > 0) {
-    row2.addComponents(
-      new ButtonBuilder()
-        .setCustomId(`btn:enzo:task_manage:${userId}`)
-        .setLabel("✏️ Edit")
-        .setStyle(ButtonStyle.Secondary)
+  if (todayTasks.length > 0) {
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(`### 📌 Active Tasks (${todayTasks.length})`)
+    );
+    const visibleActive = todayTasks.slice(0, 6);
+    visibleActive.forEach((t, idx) => {
+      if (idx > 0) {
+        container.addSeparatorComponents(
+          new SeparatorBuilder().setDivider(false).setSpacing(SeparatorSpacingSize.Small)
+        );
+      }
+      container.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(formatTaskBlock(t))
+      );
+    });
+    if (todayTasks.length > 6) {
+      container.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `*+${todayTasks.length - 6} more active task(s) — use \`/incomplete\` to view all*`
+        )
+      );
+    }
+  } else {
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `### 📌 Active Tasks\n*No active tasks yet — tap **➕ Add** below!*`
+      )
     );
   }
 
+  // 4. Pending Tasks (deadline passed)
+  if (previousTasks.length > 0) {
+    container.addSeparatorComponents(
+      new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
+    );
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(`### ⚠️ Pending Tasks (${previousTasks.length})`)
+    );
+    const visiblePending = previousTasks.slice(0, 4);
+    visiblePending.forEach((t, idx) => {
+      if (idx > 0) {
+        container.addSeparatorComponents(
+          new SeparatorBuilder().setDivider(false).setSpacing(SeparatorSpacingSize.Small)
+        );
+      }
+      container.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(formatTaskBlock(t))
+      );
+    });
+    if (previousTasks.length > 4) {
+      container.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `*+${previousTasks.length - 4} more pending task(s) — use \`/incomplete\` to view all*`
+        )
+      );
+    }
+  }
+
+  // 5. Completed Today (collapsible / compact)
+  if (completedToday.length > 0) {
+    container.addSeparatorComponents(
+      new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
+    );
+    const completedLines = completedToday
+      .slice(0, 5)
+      .map(t => {
+        const recStr = t.actualDurationSeconds > 0 ? formatDuration(t.actualDurationSeconds) : "0m";
+        return `✅ ~~${t.title}~~ — 🕒 ${recStr}`;
+      })
+      .join("\n");
+    const overflow =
+      completedToday.length > 5
+        ? `\n*+${completedToday.length - 5} more — use \`/completed\` to view all*`
+        : "";
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `### ✅ Completed Today (${completedToday.length})\n${completedLines}${overflow}`
+      )
+    );
+  }
+
+  // 6. Task Controls (1 Dropdown to complete tasks + 1 clean button row)
+  container.addSeparatorComponents(
+    new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
+  );
+
+  if (orderedTasks.length > 0) {
+    const checklistOptions = orderedTasks.slice(0, 25).map(t =>
+      new StringSelectMenuOptionBuilder()
+        .setLabel(t.title.slice(0, 80))
+        .setDescription(
+          `${t.priority} • Est: ${t.estimatedMinutes ?? 0}m • Rec: ${t.actualDurationSeconds > 0 ? formatDuration(t.actualDurationSeconds) : "0m"}`
+        )
+        .setValue(t.id.toString())
+        .setEmoji("☑️")
+    );
+
+    const checklistMenu = new StringSelectMenuBuilder()
+      .setCustomId(`menu:enzo:checklist:${userId}`)
+      .setPlaceholder("☑️ Select task(s) to mark completed...")
+      .setMinValues(1)
+      .setMaxValues(Math.min(orderedTasks.length, 25))
+      .addOptions(checklistOptions);
+
+    container.addActionRowComponents(
+      new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(checklistMenu)
+    );
+  }
+
+  const controlRow = new ActionRowBuilder<MessageActionRowComponentBuilder>();
   if (activeTimer) {
-    row2.addComponents(
+    controlRow.addComponents(
       new ButtonBuilder()
         .setCustomId(`btn:enzo:timer_pause:${userId}`)
         .setLabel(activeTimer.status === "PAUSED" ? "▶️ Resume" : "⏸️ Pause")
-        .setStyle(ButtonStyle.Secondary),
+        .setStyle(ButtonStyle.Primary),
       new ButtonBuilder()
         .setCustomId(`btn:enzo:timer_stop:${userId}`)
         .setLabel("⏹️ Stop")
         .setStyle(ButtonStyle.Danger),
       new ButtonBuilder()
-        .setCustomId(`btn:enzo:view_clock:${userId}`)
-        .setLabel("⏱️ Timer")
+        .setCustomId(`btn:enzo:task_add:${userId}`)
+        .setLabel("➕ Add")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:task_manage:${userId}`)
+        .setLabel("✏️ Edit")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:board_refresh:${userId}`)
+        .setLabel("🔄 Refresh")
         .setStyle(ButtonStyle.Secondary)
     );
   } else if (studySession) {
-    row2.addComponents(
-      new ButtonBuilder()
-        .setCustomId(`btn:enzo:view_clock:${userId}`)
-        .setLabel("⏱️ Timer")
-        .setStyle(ButtonStyle.Secondary),
+    controlRow.addComponents(
       new ButtonBuilder()
         .setCustomId(`btn:enzo:halt_session:${userId}`)
         .setLabel("⏹️ Stop")
-        .setStyle(ButtonStyle.Danger)
+        .setStyle(ButtonStyle.Danger),
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:task_add:${userId}`)
+        .setLabel("➕ Add")
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:task_manage:${userId}`)
+        .setLabel("✏️ Edit")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:board_refresh:${userId}`)
+        .setLabel("🔄 Refresh")
+        .setStyle(ButtonStyle.Secondary)
     );
-    if (row2.components.length < 5) {
-      row2.addComponents(
-        new ButtonBuilder()
-          .setCustomId(`btn:enzo:board_refresh:${userId}`)
-          .setLabel("🔄 Refresh")
-          .setStyle(ButtonStyle.Secondary)
-      );
-    }
   } else {
+    controlRow.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:task_add:${userId}`)
+        .setLabel("➕ Add")
+        .setStyle(ButtonStyle.Primary)
+    );
     if (pendingTasks.length > 0) {
-      row2.addComponents(
+      controlRow.addComponents(
         new ButtonBuilder()
-          .setCustomId(`btn:enzo:task_remove:${userId}`)
-          .setLabel("🗑️ Remove")
+          .setCustomId(`btn:enzo:task_manage:${userId}`)
+          .setLabel("✏️ Edit")
           .setStyle(ButtonStyle.Secondary),
         new ButtonBuilder()
           .setCustomId(`btn:enzo:timer_start_picker:${userId}`)
-          .setLabel("⏱️ Timer")
+          .setLabel("⏱️ Start")
+          .setStyle(ButtonStyle.Success),
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:task_remove:${userId}`)
+          .setLabel("🗑️ Remove")
           .setStyle(ButtonStyle.Secondary)
       );
     }
-    row2.addComponents(
+    controlRow.addComponents(
       new ButtonBuilder()
         .setCustomId(`btn:enzo:board_refresh:${userId}`)
         .setLabel("🔄 Refresh")
@@ -514,42 +588,39 @@ export async function buildEnzoDashboard(
     );
   }
 
-  components.push(row2);
+  container.addActionRowComponents(controlRow);
 
-  // If activeTimer filled all 5 slots of row2, keep 🔄 Refresh accessible on a new row (within Discord's 5-row cap)
-  if ((activeTimer || (studySession && row2.components.length >= 5)) && components.length < 5) {
-    const refreshRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`btn:enzo:board_refresh:${userId}`)
-        .setLabel("🔄 Refresh")
-        .setStyle(ButtonStyle.Secondary)
-    );
-    components.push(refreshRow);
-  }
-
-  return { embed, components, files };
+  return {
+    flags: MessageFlags.IsComponentsV2,
+    components: [container],
+    files
+  };
 }
 
 const publicTaskBoardMessages = new Map<string, string>();
 const lastTodosPostedDayByGuild = new Map<string, string>();
 
-function messageHasUserBoardComponents(msg: Message, userId: string, botUserId?: string): boolean {
-  if (botUserId && msg.author.id !== botUserId) return false;
-  for (const row of msg.components) {
-    if (!("components" in row)) continue;
-    for (const comp of row.components) {
-      if (
-        "customId" in comp &&
-        typeof comp.customId === "string" &&
-        (comp.customId === `btn:enzo:task_add:${userId}` ||
-          comp.customId.endsWith(`_${userId}`) ||
-          comp.customId.endsWith(`:${userId}`))
-      ) {
-        return true;
-      }
+function collectCustomIds(nodes: any[]): string[] {
+  const ids: string[] = [];
+  for (const node of nodes ?? []) {
+    if (!node) continue;
+    if (typeof node.customId === "string") ids.push(node.customId);
+    if (Array.isArray(node.components)) {
+      ids.push(...collectCustomIds(node.components));
     }
   }
-  return false;
+  return ids;
+}
+
+function messageHasUserBoardComponents(msg: Message, userId: string, botUserId?: string): boolean {
+  if (botUserId && msg.author.id !== botUserId) return false;
+  const ids = collectCustomIds(msg.components as any[]);
+  return ids.some(
+    id =>
+      id === `btn:enzo:task_add:${userId}` ||
+      id.endsWith(`_${userId}`) ||
+      id.endsWith(`:${userId}`)
+  );
 }
 
 function messageBelongsToUserBoard(
@@ -608,20 +679,12 @@ export async function findUserPublicTaskBoardMessage(params: {
       const matches = Array.from(recent.values() as Iterable<Message>)
         .filter((m: Message) => {
           if (params.botUserId && m.author.id !== params.botUserId) return false;
-          for (const row of m.components) {
-            if (!("components" in row)) continue;
-            for (const comp of row.components) {
-              if (
-                "customId" in comp &&
-                typeof comp.customId === "string" &&
-                (comp.customId === `btn:enzo:task_add:${params.userId}` ||
-                  comp.customId === `btn:enzo:board_refresh:${params.userId}`)
-              ) {
-                return true;
-              }
-            }
-          }
-          return false;
+          const ids = collectCustomIds(m.components as any[]);
+          return ids.some(
+            id =>
+              id === `btn:enzo:task_add:${params.userId}` ||
+              id === `btn:enzo:board_refresh:${params.userId}`
+          );
         })
         .sort((a, b) => b.createdTimestamp - a.createdTimestamp);
       if (matches[0]) return matches[0];
@@ -649,15 +712,18 @@ export async function upsertPublicTaskBoard(
   if (!channel.isSendable()) return null;
 
   const { dayKey, dayStartUtc } = getProductivityDayInfo();
-  const { embed, components, files } = await buildEnzoDashboard(userId, username);
-  const payload = { content: `<@${userId}>`, embeds: [embed], components, files };
+  const board = await buildEnzoDashboard(userId, username);
   const key = `${channel.id}:${userId}:${dayKey}`;
 
   const cachedMsgId = publicTaskBoardMessages.get(key);
   if (cachedMsgId && channel.messages) {
     const cachedMsg = (await channel.messages.fetch(cachedMsgId).catch(() => null)) as Message | null;
-    if (cachedMsg && cachedMsg.createdAt >= dayStartUtc) {
-      const edited = await cachedMsg.edit(payload).catch((err: unknown) => {
+    if (
+      cachedMsg &&
+      cachedMsg.createdAt >= dayStartUtc &&
+      cachedMsg.flags?.has(MessageFlags.IsComponentsV2)
+    ) {
+      const edited = await cachedMsg.edit({ ...board }).catch((err: unknown) => {
         console.error("upsertPublicTaskBoard cached edit error:", err);
         return null;
       });
@@ -671,12 +737,14 @@ export async function upsertPublicTaskBoard(
       return null;
     });
     if (recent && typeof recent.find === "function") {
-      const existing = recent.find((m: Message) =>
-        messageBelongsToUserBoard(m, userId, dayStartUtc, botUserId)
+      const existing = recent.find(
+        (m: Message) =>
+          messageBelongsToUserBoard(m, userId, dayStartUtc, botUserId) &&
+          m.flags?.has(MessageFlags.IsComponentsV2)
       ) as Message | undefined;
       if (existing) {
         publicTaskBoardMessages.set(key, existing.id);
-        const edited = await existing.edit(payload).catch((err: unknown) => {
+        const edited = await existing.edit({ ...board }).catch((err: unknown) => {
           console.error("upsertPublicTaskBoard existing edit error:", err);
           return null;
         });
@@ -685,7 +753,7 @@ export async function upsertPublicTaskBoard(
     }
   }
 
-  const sent = await channel.send(payload).catch((err: unknown) => {
+  const sent = await channel.send({ ...board }).catch((err: unknown) => {
     console.error("upsertPublicTaskBoard send error:", err);
     return null;
   });
