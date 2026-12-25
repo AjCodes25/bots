@@ -10,6 +10,7 @@ import {
   ChannelSelectMenuBuilder,
   ChannelType,
   UserSelectMenuBuilder,
+  MessageFlags,
   type MessageActionRowComponentBuilder
 } from "discord.js";
 import { completeTask, getUserTasks, deleteTask, editTask } from "../modules/tasks/taskService.js";
@@ -240,7 +241,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
 
     // Refresh and re-render the dashboard
     const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ components, files });
+    await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
 
     if (completedIds.length > 0) {
       await interaction.followUp({
@@ -273,7 +274,7 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
     }
 
     const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ components, files });
+    await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
 
     await interaction.followUp({
       content: `⏱️ Timer started for task **#${taskId}: ${res.task?.title}**! Estimated target: \`${res.task?.estimatedMinutes ?? 0}m\`.`,

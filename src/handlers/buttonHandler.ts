@@ -117,7 +117,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   if (customId === "btn:jump:enzo" || customId === "btn:enzo:quick_check") {
     await interaction.deferUpdate();
     const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ components, files });
+    await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
     return true;
   }
 
@@ -187,7 +187,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     await interaction.deferUpdate();
     updateTaskTimerFollowUp(userId, opts => interaction.followUp(opts));
     const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ components, files });
+    await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
     return true;
   }
 
@@ -348,7 +348,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     const result = await completeTask(taskId, userId);
     if (!result) {
       const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-      await interaction.editReply({ components, files });
+      await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
       await interaction.followUp({
         content: `⚠️ Task #${taskId} is no longer in the database (already completed, deleted, or cleared by a server restart). Refreshed your board!`,
         ephemeral: true
@@ -357,7 +357,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     }
 
     const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ components, files });
+    await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
     await interaction.followUp({
       content: `✅ Checked off **#${taskId}: ${result.task.title}**! Streak: \`${result.streakInfo.currentStreak}d\` 🔥`,
       ephemeral: true
@@ -434,7 +434,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   if (customId === "btn:enzo:timer_hub_refresh") {
     await interaction.deferUpdate();
     const { components, files } = await buildTimerHubPayload(userId, interaction.user.username);
-    await interaction.editReply({ components, files });
+    await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
     return true;
   }
 
@@ -722,7 +722,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       updateTaskTimerFollowUp(userId, opts => interaction.followUp(opts));
 
       const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-      await interaction.editReply({ components, files });
+      await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
       return true;
     }
 
@@ -736,7 +736,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       }
 
       const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-      await interaction.editReply({ components, files });
+      await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
 
       await interaction.followUp({
         content: `🛑 Timer recorded for **${res.session.label}**!\nActual: \`${res.formattedActual}\` | Target: \`${res.formattedEstimated}\``,
