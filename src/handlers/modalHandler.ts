@@ -2,7 +2,8 @@ import {
   type ModalSubmitInteraction,
   EmbedBuilder,
   type TextChannel,
-  PermissionFlagsBits
+  PermissionFlagsBits,
+  MessageFlags
 } from "discord.js";
 import {
   createTask,
@@ -22,6 +23,7 @@ import { publishOrUpdateInstruction } from "../bots/ivy/modules/instructionServi
 import { activeGuildPlayers } from "../bots/jax/modules/musicService.js";
 import { startStudySession } from "../modules/study/studyService.js";
 import { buildEnzoDashboard, upsertPublicTaskBoard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
+import { buildTimerHubPayload } from "../commands/timer.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import { prisma } from "../database/prisma.js";
@@ -294,6 +296,19 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     );
 
     if (interaction.isFromMessage()) {
+      if (interaction.message?.flags.has(MessageFlags.IsComponentsV2)) {
+        await interaction.deferUpdate();
+        const { components: v2Components, files: v2Files } = await buildTimerHubPayload(
+          userId,
+          interaction.user.username
+        );
+        await interaction.editReply({
+          components: v2Components,
+          files: v2Files,
+          flags: MessageFlags.IsComponentsV2
+        });
+        return true;
+      }
       await interaction.update({ embeds: [embed], components, files });
       return true;
     }
