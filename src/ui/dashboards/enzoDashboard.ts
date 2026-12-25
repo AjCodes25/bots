@@ -110,8 +110,12 @@ export function buildAddTasksDraftCard(
     session.selectedIndex = Math.max(0, session.tasks.length - 1);
   }
 
+  const bannerPath = path.join(process.cwd(), "assets", "images", "enzo_daily_banner.png");
   const mascotPath = path.join(process.cwd(), "assets", "images", "enzo_mascot.png");
   const files: AttachmentBuilder[] = [];
+  if (fs.existsSync(bannerPath)) {
+    files.push(new AttachmentBuilder(bannerPath, { name: "enzo_daily_banner.png" }));
+  }
   const hasMascot = fs.existsSync(mascotPath);
   if (hasMascot) {
     files.push(new AttachmentBuilder(mascotPath, { name: "enzo_mascot.png" }));
@@ -271,11 +275,15 @@ export async function buildEnzoDashboard(
     getUserProfile(userId)
   ]);
 
-  const bannerPath = path.join(process.cwd(), "assets", "images", "enzo_task_banner.png");
+  const bannerPath = path.join(process.cwd(), "assets", "images", "enzo_daily_banner.png");
+  const mascotPath = path.join(process.cwd(), "assets", "images", "enzo_mascot.png");
   const files: AttachmentBuilder[] = [];
-  const hasBanner = fs.existsSync(bannerPath);
-  if (hasBanner) {
-    files.push(new AttachmentBuilder(bannerPath, { name: "enzo_task_banner.png" }));
+  if (fs.existsSync(bannerPath)) {
+    files.push(new AttachmentBuilder(bannerPath, { name: "enzo_daily_banner.png" }));
+  }
+  const hasMascot = fs.existsSync(mascotPath);
+  if (hasMascot) {
+    files.push(new AttachmentBuilder(mascotPath, { name: "enzo_mascot.png" }));
   }
 
   const studySession = activeStudySessions.get(userId);
@@ -306,66 +314,64 @@ export async function buildEnzoDashboard(
   const orderedTasks = [...todayTasks, ...previousTasks];
   const completedToday = completedTasks.filter(t => t.completedAt && t.completedAt >= dayStartUtc);
 
-  const footerText = profile.currentStreak > 0
-    ? `💜 Stay Productive · 🔥 ${profile.currentStreak}d Streak · ✅ ${completedTasks.length} Done`
-    : `💜 Stay Productive · ✅ ${completedTasks.length} Done`;
-
   const embed = new EmbedBuilder()
     .setColor(hasAnyTimer ? THEME.SUCCESS : COZY_PURPLE)
     .setAuthor({ name: `Enzo • ${username}` })
-    .setFooter({ text: footerText });
+    .setFooter({
+      text: profile.currentStreak > 0
+        ? `Stay productive! 💜 • 🔥 ${profile.currentStreak}d streak • ✅ ${completedTasks.length} done`
+        : "Enzo • Stay productive! 💜"
+    });
 
-  if (hasBanner) {
-    embed.setImage("attachment://enzo_task_banner.png");
+  if (hasMascot) {
+    embed.setThumbnail("attachment://enzo_mascot.png");
   }
 
   const sections: string[] = [];
 
   const activeTaskElapsedSec = activeTimer ? computeTaskElapsedSeconds(activeTimer) : 0;
-  const formatPriorityLabel = (priority: string) => {
-    switch (priority.toLowerCase()) {
-      case "high":
-        return "🚩 High Priority";
-      case "low":
-        return "🟢 Low Priority";
-      default:
-        return "🟡 Medium Priority";
-    }
-  };
-
   const formatTaskLine = (t: Task) => {
-    const meta: string[] = [formatPriorityLabel(t.priority)];
-    if (t.estimatedMinutes) meta.push(`Est. ${t.estimatedMinutes}m`);
+    const extras: string[] = [formatDraftPriority(t.priority)];
+    if (t.estimatedMinutes) extras.push(`Est: \`${t.estimatedMinutes}m\``);
     const liveExtraSec = activeTimer && activeTimer.taskId === t.id ? activeTaskElapsedSec : 0;
     const totalRecordedSec = (t.actualDurationSeconds ?? 0) + liveExtraSec;
-    meta.push(`Recorded ${totalRecordedSec > 0 ? formatDuration(totalRecordedSec) : "0m"}`);
-    const lines = [
-      `☐ **${t.title}**`,
-      meta.join(" · ")
-    ];
-    if (t.deadline) {
-      lines.push(`📅 Due <t:${Math.floor(t.deadline.getTime() / 1000)}:R>`);
-    }
-    return lines.join("\n");
+    extras.push(`Recorded: \`${totalRecordedSec > 0 ? formatDuration(totalRecordedSec) : "0m"}\``);
+    if (t.deadline) extras.push(`due <t:${Math.floor(t.deadline.getTime() / 1000)}:R>`);
+    return `☐ **${t.title}** — ${extras.join(" • ")}`;
   };
 
   // Section 1: Your tasks (for today)
   if (todayTasks.length > 0) {
-    const lines = todayTasks.slice(0, 10).map(formatTaskLine).join("\n\n");
-    const overflow = todayTasks.length > 10 ? `\n\n*+${todayTasks.length - 10} more...*` : "";
-    sections.push(`**📋 YOUR TASKS**\n\n${lines}${overflow}`);
+    const lines = todayTasks.slice(0, 10).map(formatTaskLine).join("\n");
+    const overflow = todayTasks.length > 10 ? `\n*+${todayTasks.length - 10} more...*` : "";
+    sections.push(`**Your tasks :**\n${lines}${overflow}`);
   } else {
-    sections.push(`**📋 YOUR TASKS**\n\n*No active tasks yet. Click **➕ Add** below to add one!*`);
+    sections.push(`**Your tasks :**\n*No tasks for today yet.*`);
   }
 
   // Section 2: Pending tasks (deadline passed, if any)
   if (previousTasks.length > 0) {
-    const lines = previousTasks.slice(0, 10).map(formatTaskLine).join("\n\n");
-    const overflow = previousTasks.length > 10 ? `\n\n*+${previousTasks.length - 10} more...*` : "";
-    sections.push(`**⏳ PENDING TASKS**\n\n${lines}${overflow}`);
+    const lines = previousTasks.slice(0, 10).map(formatTaskLine).join("\n");
+    const overflow = previousTasks.length > 10 ? `\n*+${previousTasks.length - 10} more...*` : "";
+    sections.push(`**Pending tasks :**\n${lines}${overflow}`);
   }
 
-  // Section 3: Active Session (only shown when a timer is running or paused)
+  // Section 3: Completed today (preserved with Est & Recorded time)
+  if (completedToday.length > 0) {
+    const lines = completedToday
+      .slice(0, 10)
+      .map(t => {
+        const extras: string[] = [];
+        if (t.estimatedMinutes) extras.push(`Est: \`${t.estimatedMinutes}m\``);
+        extras.push(`Recorded: \`${t.actualDurationSeconds > 0 ? formatDuration(t.actualDurationSeconds) : "0m"}\``);
+        return `✅ ~~${t.title}~~ — ${extras.join(" • ")}`;
+      })
+      .join("\n");
+    const overflow = completedToday.length > 10 ? `\n*+${completedToday.length - 10} more...*` : "";
+    sections.push(`**Completed today :**\n${lines}${overflow}`);
+  }
+
+  // Compact Timer UI (shown at bottom when a timer is active)
   if (activeTimer) {
     const estMinutes = activeTimer.task?.estimatedMinutes && activeTimer.task.estimatedMinutes > 0
       ? activeTimer.task.estimatedMinutes
@@ -374,48 +380,31 @@ export async function buildEnzoDashboard(
     const elapsedSeconds = activeTaskElapsedSec;
     const totalRecordedSeconds = (activeTimer.task?.actualDurationSeconds ?? 0) + elapsedSeconds;
     const remainingSeconds = Math.max(0, targetSeconds - totalRecordedSeconds);
-    const pct = Math.min(100, Math.round((totalRecordedSeconds / Math.max(1, targetSeconds)) * 100));
     const taskTitle = activeTimer.task ? activeTimer.task.title : activeTimer.label;
+    const progressBar = renderProgressBar(totalRecordedSeconds, targetSeconds);
     const isRunning = activeTimer.status === "RUNNING";
     const endsUnix = Math.floor(Date.now() / 1000) + remainingSeconds;
 
-    const timingLine = isRunning
-      ? (remainingSeconds > 0 ? `⌛ Ends <t:${endsUnix}:R>` : `🔥 Overtime`)
-      : `⏸️ Paused`;
-
     sections.push(
-      `**⏱️ ACTIVE SESSION**\n\n` +
-      `**${taskTitle}** · ${isRunning ? "🟢 Running" : "🟡 Paused"}\n\n` +
-      `${timingLine}\n` +
-      `⏱️ Recorded: ${formatDuration(totalRecordedSeconds)}\n` +
-      `Progress: ${pct}%`
+      `⏱️ **${taskTitle}** • ${isRunning ? "🟢 Running" : "🟡 Paused"}\n` +
+      (isRunning
+        ? (remainingSeconds > 0
+            ? `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>) • Recorded \`${formatDuration(totalRecordedSeconds)}\`\n`
+            : `🔥 Overtime • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`)
+        : `⏸️ Paused • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`) +
+      `${progressBar}`
     );
   } else if (studySession) {
     const totalSeconds = studySession.durationMinutes * 60;
     const elapsedSeconds = Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000));
-    const pct = Math.min(100, Math.round((elapsedSeconds / Math.max(1, totalSeconds)) * 100));
     const endsUnix = Math.floor(studySession.endsAt.getTime() / 1000);
+    const progressBar = renderProgressBar(elapsedSeconds, totalSeconds);
 
     sections.push(
-      `**⏱️ ACTIVE SESSION**\n\n` +
-      `**${studySession.label}** · 🟢 Running\n\n` +
-      `⌛ Ends <t:${endsUnix}:R>\n` +
-      `⏱️ Recorded: ${formatDuration(elapsedSeconds)}\n` +
-      `Progress: ${pct}%`
+      `🍅 **${studySession.label}** • 🟢 Running\n` +
+      `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>)\n` +
+      `${progressBar}`
     );
-  }
-
-  // Section 4: Completed today (preserved independently from active tasks)
-  if (completedToday.length > 0) {
-    const lines = completedToday
-      .slice(0, 10)
-      .map(t => {
-        const rec = t.actualDurationSeconds > 0 ? formatDuration(t.actualDurationSeconds) : "0m";
-        return `✅ ~~${t.title}~~ · Recorded ${rec}`;
-      })
-      .join("\n");
-    const overflow = completedToday.length > 10 ? `\n*+${completedToday.length - 10} more...*` : "";
-    sections.push(`**✅ COMPLETED TODAY**\n\n${lines}${overflow}`);
   }
 
   embed.setDescription(sections.join("\n\n"));
