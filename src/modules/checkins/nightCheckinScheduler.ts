@@ -414,7 +414,7 @@ export function initNightCheckinScheduler(client: Client): void {
       const now = new Date();
       const ist = getLocalDateParts(now, defaultTz);
       if (ist.dateKey === DEMO_DONE_DATE) return;
-      if (ist.hour > targetHour || (ist.hour === targetHour && ist.minute >= targetMinute)) {
+      if (ist.hour === targetHour && ist.minute >= targetMinute && ist.minute < targetMinute + 5) {
         await postNightCheckinToChannel(client, ist.dateKey);
       }
     } catch (err) {
