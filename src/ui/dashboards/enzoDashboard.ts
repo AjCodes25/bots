@@ -111,14 +111,10 @@ export function buildAddTasksDraftCard(
   }
 
   const bannerPath = path.join(process.cwd(), "assets", "images", "enzo_daily_banner.png");
-  const mascotPath = path.join(process.cwd(), "assets", "images", "enzo_mascot.png");
   const files: AttachmentBuilder[] = [];
-  if (fs.existsSync(bannerPath)) {
+  const hasBanner = fs.existsSync(bannerPath);
+  if (hasBanner) {
     files.push(new AttachmentBuilder(bannerPath, { name: "enzo_daily_banner.png" }));
-  }
-  const hasMascot = fs.existsSync(mascotPath);
-  if (hasMascot) {
-    files.push(new AttachmentBuilder(mascotPath, { name: "enzo_mascot.png" }));
   }
 
   const taskLines = session.tasks.length > 0
@@ -144,8 +140,8 @@ export function buildAddTasksDraftCard(
     )
     .setFooter({ text: "💜 You've got this! 💜" });
 
-  if (hasMascot) {
-    embed.setThumbnail("attachment://enzo_mascot.png");
+  if (hasBanner) {
+    embed.setImage("attachment://enzo_daily_banner.png");
   }
 
   const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
@@ -276,14 +272,10 @@ export async function buildEnzoDashboard(
   ]);
 
   const bannerPath = path.join(process.cwd(), "assets", "images", "enzo_daily_banner.png");
-  const mascotPath = path.join(process.cwd(), "assets", "images", "enzo_mascot.png");
   const files: AttachmentBuilder[] = [];
-  if (fs.existsSync(bannerPath)) {
+  const hasBanner = fs.existsSync(bannerPath);
+  if (hasBanner) {
     files.push(new AttachmentBuilder(bannerPath, { name: "enzo_daily_banner.png" }));
-  }
-  const hasMascot = fs.existsSync(mascotPath);
-  if (hasMascot) {
-    files.push(new AttachmentBuilder(mascotPath, { name: "enzo_mascot.png" }));
   }
 
   const studySession = activeStudySessions.get(userId);
@@ -323,8 +315,8 @@ export async function buildEnzoDashboard(
         : "Enzo • Stay productive! 💜"
     });
 
-  if (hasMascot) {
-    embed.setThumbnail("attachment://enzo_mascot.png");
+  if (hasBanner) {
+    embed.setImage("attachment://enzo_daily_banner.png");
   }
 
   const sections: string[] = [];
@@ -389,8 +381,8 @@ export async function buildEnzoDashboard(
       `⏱️ **${taskTitle}** • ${isRunning ? "🟢 Running" : "🟡 Paused"}\n` +
       (isRunning
         ? (remainingSeconds > 0
-            ? `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>) • Recorded \`${formatDuration(totalRecordedSeconds)}\`\n`
-            : `🔥 Overtime • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`)
+          ? `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>) • Recorded \`${formatDuration(totalRecordedSeconds)}\`\n`
+          : `🔥 Overtime • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`)
         : `⏸️ Paused • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`) +
       `${progressBar}`
     );
