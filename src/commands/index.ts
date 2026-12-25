@@ -1,6 +1,5 @@
 import type { BotCommand } from "../types/command.js";
 import { pingCommand } from "./ping.js";
-import { infoCommand } from "./info.js";
 import { welcomeCommand } from "./welcome.js";
 import { antiSpamCommand } from "./antispam.js";
 import { remindCommand } from "./remind.js";
@@ -9,7 +8,6 @@ import { mytaskCommand, findmytaskCommand } from "./mytask.js";
 import { completedCommand, incompleteCommand } from "./taskStatus.js";
 import { deadlineCommand } from "./deadline.js";
 import { dashboardCommand } from "./productivity.js";
-import { goalsCommand } from "./checkin.js";
 import { leaderboardCommand } from "./community.js";
 import { timerCommand } from "./timer.js";
 import { instructionsCommand } from "../bots/ivy/commands/instructions.js";
@@ -17,16 +15,13 @@ import { moderationCommand } from "../bots/ivy/commands/moderation.js";
 import { birthdayCommand } from "../bots/ivy/commands/birthday.js";
 import { announceCommand } from "../bots/ivy/commands/announce.js";
 import { musicCommand } from "../bots/jax/commands/music.js";
-import { menuCommand } from "./menu.js";
 import { enzoHubCommand } from "../bots/enzo/commands/enzoHub.js";
-import { clockCommand } from "../bots/enzo/commands/clock.js";
 import { ivyHubCommand } from "../bots/ivy/commands/ivyHub.js";
 import { jaxHubCommand } from "../bots/jax/commands/jaxHub.js";
 
 // Bot 01: Enzo (Productivity, Tasks, Timer, Focus-Room Management)
 export const enzoCommands: BotCommand[] = [
   enzoHubCommand,
-  clockCommand,
   addCommand,
   mytaskCommand,
   findmytaskCommand,
@@ -35,7 +30,6 @@ export const enzoCommands: BotCommand[] = [
   timerCommand,
   deadlineCommand,
   dashboardCommand,
-  goalsCommand,
   leaderboardCommand
 ];
 
@@ -58,9 +52,7 @@ export const jaxCommands: BotCommand[] = [
 
 // Common utility commands
 export const coreCommands: BotCommand[] = [
-  menuCommand,
   pingCommand,
-  infoCommand,
   remindCommand
 ];
 
