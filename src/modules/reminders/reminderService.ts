@@ -136,13 +136,13 @@ export function initReminderScheduler(client: Client) {
 
       for (const rem of dueReminders) {
         try {
-          const channel = await client.channels.fetch(rem.channelId).catch(() => null);
+          const user = await client.users.fetch(rem.userId).catch(() => null);
 
-          if (channel && channel.isSendable()) {
+          if (user) {
             const embed = new EmbedBuilder()
               .setColor(THEME.WARNING)
               .setAuthor({
-                name: "NexusBot Reminder Service",
+                name: "Enzo Reminder Service",
                 iconURL: client.user?.displayAvatarURL()
               })
               .setTitle("⏰ Reminder Notification")
@@ -162,14 +162,14 @@ export function initReminderScheduler(client: Client) {
                 }
               )
               .setFooter({
-                text: `Reminder #${rem.id} • Use /remind set to schedule another reminder`
+                text: `Reminder #${rem.id} • Use /remind to manage reminders`
               })
               .setTimestamp();
 
-            await channel.send({
+            await user.send({
               content: `🔔 <@${rem.userId}>`,
               embeds: [embed]
-            });
+            }).catch(() => null);
           }
 
           // Handle recurrence or completion
