@@ -113,16 +113,9 @@ export const timerCommand: BotCommand = {
       interaction.user.username
     );
 
-    const extraRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`btn:enzo:timer_start_picker:${userId}`)
-        .setLabel("Today's Task Timer")
-        .setEmoji("📋")
-        .setStyle(ButtonStyle.Primary)
-    );
-
+    const allComponents = [...components];
     if (hasActive) {
-      extraRow.addComponents(
+      const activeRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder()
           .setCustomId(`btn:enzo:view_clock:${userId}`)
           .setLabel("Status")
@@ -134,11 +127,12 @@ export const timerCommand: BotCommand = {
           .setEmoji("⏹️")
           .setStyle(ButtonStyle.Danger)
       );
+      allComponents.push(activeRow);
     }
 
     await interaction.reply({
       embeds: [embed],
-      components: [...components, extraRow],
+      components: allComponents,
       files,
       ephemeral: true
     });
