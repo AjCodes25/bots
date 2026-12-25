@@ -59,7 +59,7 @@ export const enzoHubCommand: BotCommand = {
           name: "🎯 Deadlines & Reminders",
           value: [
             `${cmd("deadline")} • View upcoming deadlines (Today, Tomorrow, In 2 Days, In 3 Days)`,
-            `${cmd("remind")} • Open your interactive reminders window (set, view, cancel)`
+            `${cmd("reminder")} • Open your interactive reminders window (set, view, cancel)`
           ].join("\n"),
           inline: false
         },

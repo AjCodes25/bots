@@ -113,7 +113,7 @@ export async function buildRemindHubPayload(userId: string, username: string) {
 
 export const remindCommand: BotCommand = {
   data: new SlashCommandBuilder()
-    .setName("remind")
+    .setName("reminder")
     .setDescription("Open your interactive reminders window"),
 
   async execute(interaction: ChatInputCommandInteraction) {

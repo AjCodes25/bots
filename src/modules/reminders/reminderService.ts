@@ -162,7 +162,7 @@ export function initReminderScheduler(client: Client) {
                 }
               )
               .setFooter({
-                text: `Reminder #${rem.id} • Use /remind to manage reminders`
+                text: `Reminder #${rem.id} • Use /reminder to manage reminders`
               })
               .setTimestamp();
 
