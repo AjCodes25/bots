@@ -416,9 +416,7 @@ export async function buildDashboardImagePayload(user: User): Promise<{
     ``,
     `**📊 Weekly Activity**`,
     `${dayIcons}`,
-    `🔥 Current Streak: \`${data.currentStreak} ${data.currentStreak === 1 ? "Day" : "Days"}\`  •  🏆 Best Streak: \`${data.bestStreak} ${data.bestStreak === 1 ? "Day" : "Days"}\``,
-    ``,
-    `*Small daily wins compound. 🌱*`
+    `🔥 Current Streak: \`${data.currentStreak} ${data.currentStreak === 1 ? "Day" : "Days"}\`  •  🏆 Best Streak: \`${data.bestStreak} ${data.bestStreak === 1 ? "Day" : "Days"}\``
   ].join("\n");
 
   const container = new ContainerBuilder()
@@ -436,31 +434,6 @@ export async function buildDashboardImagePayload(user: User): Promise<{
   }
 
   container.addTextDisplayComponents(new TextDisplayBuilder().setContent(body));
-
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:dash_refresh:${user.id}`)
-      .setLabel("Refresh")
-      .setEmoji("🔄")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:dash_goals:${user.id}`)
-      .setLabel("Goals")
-      .setEmoji("🎯")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:dash_stats:${user.id}`)
-      .setLabel("Stats")
-      .setEmoji("📊")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`btn:enzo:dash_7days:${user.id}`)
-      .setLabel("Last 7 Days")
-      .setEmoji("📅")
-      .setStyle(ButtonStyle.Secondary)
-  );
-
-  container.addActionRowComponents(row);
 
   return { components: [container], files };
 }
