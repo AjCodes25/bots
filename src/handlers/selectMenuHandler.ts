@@ -14,6 +14,7 @@ import {
   type MessageActionRowComponentBuilder
 } from "discord.js";
 import { completeTask, getUserTasks, deleteTask, editTask } from "../modules/tasks/taskService.js";
+import { getUserProfile } from "../modules/users/userService.js";
 import { startTaskTimer } from "../bots/enzo/modules/taskTimerService.js";
 import { updateGuildSettings, getGuildSettings } from "../services/guildService.js";
 import { createTaskAddModal, createTaskEditModal, createDraftCustomTimerModal, createDraftCustomDateModal, createAnnouncementModal, createBirthdayModal } from "../ui/modals/allModals.js";
@@ -143,21 +144,37 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
       await interaction.showModal(createDraftCustomDateModal(session.selectedIndex));
       return true;
     }
-    const now = new Date();
+    const profile = await getUserProfile(userId);
+    const tz = profile.timezone || "Asia/Kolkata";
+    const endOfLocalDay = (offsetDays: number): Date => {
+      const ref = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
+      const ymd = new Intl.DateTimeFormat("en-CA", {
+        timeZone: tz,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(ref);
+      const [y, m, d] = ymd.split("-").map(Number);
+      const tzOffsetMs =
+        new Date(ref.toLocaleString("en-US", { timeZone: tz })).getTime() -
+        new Date(ref.toLocaleString("en-US", { timeZone: "UTC" })).getTime();
+      return new Date(Date.UTC(y!, m! - 1, d!, 23, 59, 0) - tzOffsetMs);
+    };
+
     if (val === "none") {
       task.deadline = null;
       task.deadlineLabel = "No deadline";
     } else if (val === "today") {
-      task.deadline = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 0);
+      task.deadline = endOfLocalDay(0);
       task.deadlineLabel = "Today";
     } else if (val === "tomorrow") {
-      task.deadline = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 23, 59, 0);
+      task.deadline = endOfLocalDay(1);
       task.deadlineLabel = "Tomorrow";
     } else if (val === "2d") {
-      task.deadline = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2, 23, 59, 0);
+      task.deadline = endOfLocalDay(2);
       task.deadlineLabel = "In 2 days";
     } else if (val === "3d") {
-      task.deadline = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3, 23, 59, 0);
+      task.deadline = endOfLocalDay(3);
       task.deadlineLabel = "In 3 days";
     }
     const { embed, components, files } = buildAddTasksDraftCard(userId, interaction.user.username);
