@@ -24,7 +24,7 @@ const INTRO_TEMPLATE_COPYABLE = `\`\`\`
 [e.g., India, IST]
 
 - Profession
-[What you do]
+[What do you do]
 
 - Hobbies & Interests
 [Things you enjoy]
