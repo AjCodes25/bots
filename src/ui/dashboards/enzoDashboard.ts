@@ -669,11 +669,15 @@ export async function upsertPublicTaskBoard(
   if (cachedMsgId && channel.messages) {
     const cachedMsg = (await channel.messages.fetch(cachedMsgId).catch(() => null)) as Message | null;
     if (cachedMsg && cachedMsg.createdAt >= dayStartUtc) {
-      const edited = await cachedMsg.edit(payload).catch((err: unknown) => {
-        console.error("upsertPublicTaskBoard cached edit error:", err);
-        return null;
-      });
-      if (edited) return edited;
+      if (!cachedMsg.flags.has(MessageFlags.IsComponentsV2)) {
+        await cachedMsg.delete().catch(() => null);
+      } else {
+        const edited = await cachedMsg.edit(payload).catch((err: unknown) => {
+          console.error("upsertPublicTaskBoard cached edit error:", err);
+          return null;
+        });
+        if (edited) return edited;
+      }
     }
   }
 
@@ -687,12 +691,16 @@ export async function upsertPublicTaskBoard(
         messageBelongsToUserBoard(m, userId, dayStartUtc, botUserId)
       ) as Message | undefined;
       if (existing) {
-        publicTaskBoardMessages.set(key, existing.id);
-        const edited = await existing.edit(payload).catch((err: unknown) => {
-          console.error("upsertPublicTaskBoard existing edit error:", err);
-          return null;
-        });
-        if (edited) return edited;
+        if (!existing.flags.has(MessageFlags.IsComponentsV2)) {
+          await existing.delete().catch(() => null);
+        } else {
+          publicTaskBoardMessages.set(key, existing.id);
+          const edited = await existing.edit(payload).catch((err: unknown) => {
+            console.error("upsertPublicTaskBoard existing edit error:", err);
+            return null;
+          });
+          if (edited) return edited;
+        }
       }
     }
   }
