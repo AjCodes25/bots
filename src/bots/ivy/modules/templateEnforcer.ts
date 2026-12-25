@@ -14,8 +14,6 @@ interface ValidationResult {
 }
 
 const INTRO_TEMPLATE_COPYABLE = `\`\`\`
-Introduce Yourself ♡
-
 - Name
 [Your name or nickname]
 
@@ -26,13 +24,13 @@ Introduce Yourself ♡
 [e.g., India, IST]
 
 - Profession
-[What you study or do]
+[What you do]
 
 - Hobbies & Interests
 [Things you enjoy]
 
 - About Me
-[A little about yourself and what brings you here]
+[A little about yourself]
 \`\`\``;
 
 export function validateMessageAgainstTemplate(content: string, templateName: string): ValidationResult {
