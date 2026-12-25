@@ -1,5 +1,6 @@
 import {
   SlashCommandBuilder,
+  EmbedBuilder,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
@@ -108,13 +109,23 @@ export const timerCommand: BotCommand = {
     const activeStudy = activeStudySessions.get(userId);
     const hasActive = Boolean(activeTask || activeStudy);
 
-    const { embed, components, files } = buildPomodoroPresetMenu(
+    const { embeds, components, files } = buildPomodoroPresetMenu(
       userId,
       interaction.user.username
     );
 
     if (hasActive) {
       const { embed: liveEmbed } = await buildLiveClockCard(userId, interaction.user.username);
+      const hasBanner = files.length > 0;
+      const liveEmbeds = hasBanner
+        ? [
+            new EmbedBuilder()
+              .setColor(liveEmbed.data.color ?? 0x8B5CF6)
+              .setAuthor({ name: `${interaction.user.username}'s Focus Timer` })
+              .setImage("attachment://enzo_timer_banner.jpg"),
+            EmbedBuilder.from(liveEmbed).setAuthor(null)
+          ]
+        : [liveEmbed];
 
       const controlRow = components[1]!;
       if (activeTask) {
@@ -135,7 +146,7 @@ export const timerCommand: BotCommand = {
       );
 
       await interaction.reply({
-        embeds: [liveEmbed],
+        embeds: liveEmbeds,
         components,
         files,
         ephemeral: true
@@ -144,7 +155,7 @@ export const timerCommand: BotCommand = {
     }
 
     await interaction.reply({
-      embeds: [embed],
+      embeds,
       components,
       files,
       ephemeral: true

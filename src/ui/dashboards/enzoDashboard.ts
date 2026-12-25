@@ -259,6 +259,7 @@ export async function buildEnzoDashboard(
   username: string
 ): Promise<{
   embed: EmbedBuilder;
+  embeds: EmbedBuilder[];
   components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
   files: AttachmentBuilder[];
 }> {
@@ -304,16 +305,22 @@ export async function buildEnzoDashboard(
   const orderedTasks = [...todayTasks, ...previousTasks];
   const completedToday = completedTasks.filter(t => t.completedAt && t.completedAt >= dayStartUtc);
 
+  const accentColor = hasAnyTimer ? THEME.SUCCESS : COZY_PURPLE;
+  const headerEmbed = new EmbedBuilder()
+    .setColor(accentColor)
+    .setAuthor({ name: `Enzo • ${username}` });
+
+  if (hasBanner) {
+    headerEmbed.setImage("attachment://enzo_daily_banner.png");
+  }
+
   const embed = new EmbedBuilder()
-    .setColor(hasAnyTimer ? THEME.SUCCESS : COZY_PURPLE)
-    .setAuthor({ name: `Enzo • ${username}` })
+    .setColor(accentColor)
     .setFooter({
       text: profile.currentStreak > 0
         ? `Stay productive! 💜 • 🔥 ${profile.currentStreak}d streak • ✅ ${completedTasks.length} done`
         : "Enzo • Stay productive! 💜"
     });
-
-  // Keep enzo_daily_banner.png as a message attachment (not embed.setImage) so Discord renders it above the embed
 
   const sections: string[] = [];
 
@@ -523,7 +530,8 @@ export async function buildEnzoDashboard(
     components.push(refreshRow);
   }
 
-  return { embed, components, files };
+  const embeds = hasBanner ? [headerEmbed, embed] : [embed.setAuthor({ name: `Enzo • ${username}` })];
+  return { embed, embeds, components, files };
 }
 
 const publicTaskBoardMessages = new Map<string, string>();
@@ -645,8 +653,8 @@ export async function upsertPublicTaskBoard(
   if (!channel.isSendable()) return null;
 
   const { dayKey, dayStartUtc } = getProductivityDayInfo();
-  const { embed, components, files } = await buildEnzoDashboard(userId, username);
-  const payload = { content: `<@${userId}>`, embeds: [embed], components, files };
+  const { embeds, components, files } = await buildEnzoDashboard(userId, username);
+  const payload = { content: `<@${userId}>`, embeds, components, files };
   const key = `${channel.id}:${userId}:${dayKey}`;
 
   const cachedMsgId = publicTaskBoardMessages.get(key);
@@ -848,18 +856,26 @@ export function buildPomodoroPresetMenu(
   label?: string | null
 ): {
   embed: EmbedBuilder;
+  embeds: EmbedBuilder[];
   components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
   files: AttachmentBuilder[];
 } {
   const timerBannerPath = path.join(process.cwd(), "assets", "images", "enzo_timer_banner.jpg");
+  const hasTimerBanner = fs.existsSync(timerBannerPath);
   const files: AttachmentBuilder[] = [];
-  if (fs.existsSync(timerBannerPath)) {
+  if (hasTimerBanner) {
     files.push(new AttachmentBuilder(timerBannerPath, { name: "enzo_timer_banner.jpg" }));
+  }
+
+  const headerEmbed = new EmbedBuilder()
+    .setColor(COZY_PURPLE)
+    .setAuthor({ name: username });
+  if (hasTimerBanner) {
+    headerEmbed.setImage("attachment://enzo_timer_banner.jpg");
   }
 
   const embed = new EmbedBuilder()
     .setColor(COZY_PURPLE)
-    .setAuthor({ name: username })
     .setTitle("⏱️ Start Timer")
     .setDescription(
       (label ? `🎯 **Label:** **${label}**\n\n` : "") +
@@ -904,7 +920,8 @@ export function buildPomodoroPresetMenu(
       .setStyle(ButtonStyle.Success)
   );
 
-  return { embed, components: [row, taskRow], files };
+  const embeds = hasTimerBanner ? [headerEmbed, embed] : [embed.setAuthor({ name: username })];
+  return { embed, embeds, components: [row, taskRow], files };
 }
 
 export async function buildLiveClockCard(
