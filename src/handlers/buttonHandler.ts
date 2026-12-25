@@ -7,6 +7,7 @@ import {
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   UserSelectMenuBuilder,
+  MessageFlags,
   type MessageActionRowComponentBuilder
 } from "discord.js";
 import {
@@ -114,8 +115,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   // 1. Navigation Jumps
   if (customId === "btn:jump:enzo" || customId === "btn:enzo:quick_check") {
     await interaction.deferUpdate();
-    const { embeds, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ embeds, components, files });
+    const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.editReply({ components, files });
     return true;
   }
 
@@ -184,8 +185,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   if (customId === "btn:enzo:board_refresh") {
     await interaction.deferUpdate();
     updateTaskTimerFollowUp(userId, opts => interaction.followUp(opts));
-    const { embeds, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ content: `<@${userId}>`, embeds, components, files });
+    const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.editReply({ components, files });
     return true;
   }
 
@@ -312,12 +313,11 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       );
     }
     if (!posted) {
-      const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+      const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
       await interaction.followUp({
-        content: `<@${userId}>`,
-        embeds: [embed],
         components,
-        files
+        files,
+        flags: MessageFlags.IsComponentsV2
       });
     }
     return true;
@@ -346,8 +346,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
     const result = await completeTask(taskId, userId);
     if (!result) {
-      const { embeds, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-      await interaction.editReply({ embeds, components, files });
+      const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+      await interaction.editReply({ components, files });
       await interaction.followUp({
         content: `⚠️ Task #${taskId} is no longer in the database (already completed, deleted, or cleared by a server restart). Refreshed your board!`,
         ephemeral: true
@@ -355,8 +355,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       return true;
     }
 
-    const { embeds, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ content: `<@${userId}>`, embeds, components, files });
+    const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.editReply({ components, files });
     await interaction.followUp({
       content: `✅ Checked off **#${taskId}: ${result.task.title}**! Streak: \`${result.streakInfo.currentStreak}d\` 🔥`,
       ephemeral: true
@@ -713,8 +713,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       }
       updateTaskTimerFollowUp(userId, opts => interaction.followUp(opts));
 
-      const { embeds, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-      await interaction.editReply({ embeds, components, files });
+      const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+      await interaction.editReply({ components, files });
       return true;
     }
 
@@ -727,8 +727,8 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
         return true;
       }
 
-      const { embeds, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-      await interaction.editReply({ embeds, components, files });
+      const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+      await interaction.editReply({ components, files });
 
       await interaction.followUp({
         content: `🛑 Timer recorded for **${res.session.label}**!\nActual: \`${res.formattedActual}\` | Target: \`${res.formattedEstimated}\``,

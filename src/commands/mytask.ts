@@ -3,6 +3,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  MessageFlags,
   type ChatInputCommandInteraction
 } from "discord.js";
 import type { BotCommand } from "../types/command.js";
@@ -17,15 +18,15 @@ export const mytaskCommand: BotCommand = {
     .setDescription("Open your private dismissible task board right here"),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    await interaction.deferReply({ ephemeral: true });
-    const { embeds, components, files } = await buildEnzoDashboard(
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const { components, files } = await buildEnzoDashboard(
       interaction.user.id,
       interaction.user.username
     );
     await interaction.editReply({
-      embeds,
       components,
-      files
+      files,
+      flags: MessageFlags.IsComponentsV2
     });
   }
 };

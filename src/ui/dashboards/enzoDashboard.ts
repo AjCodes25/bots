@@ -8,6 +8,11 @@ import {
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   AttachmentBuilder,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
+  MessageFlags,
   type Message,
   type MessageActionRowComponentBuilder
 } from "discord.js";
@@ -258,9 +263,7 @@ export async function buildEnzoDashboard(
   userId: string,
   username: string
 ): Promise<{
-  embed: EmbedBuilder;
-  embeds: EmbedBuilder[];
-  components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
+  components: ContainerBuilder[];
   files: AttachmentBuilder[];
 }> {
   const [pendingTasks, completedTasks, activeTimer, profile] = await Promise.all([
@@ -306,21 +309,10 @@ export async function buildEnzoDashboard(
   const completedToday = completedTasks.filter(t => t.completedAt && t.completedAt >= dayStartUtc);
 
   const accentColor = hasAnyTimer ? THEME.SUCCESS : COZY_PURPLE;
-  const headerEmbed = new EmbedBuilder()
-    .setColor(accentColor)
-    .setAuthor({ name: `Enzo • ${username}` });
-
-  if (hasBanner) {
-    headerEmbed.setImage("attachment://enzo_daily_banner.png");
-  }
-
-  const embed = new EmbedBuilder()
-    .setColor(accentColor)
-    .setFooter({
-      text: profile.currentStreak > 0
-        ? `Stay productive! 💜 • 🔥 ${profile.currentStreak}d streak • ✅ ${completedTasks.length} done`
-        : "Enzo • Stay productive! 💜"
-    });
+  const footerText =
+    profile.currentStreak > 0
+      ? `Stay productive! 💜 • 🔥 ${profile.currentStreak}d streak • ✅ ${completedTasks.length} done`
+      : "Enzo • Stay productive! 💜";
 
   const sections: string[] = [];
 
@@ -402,9 +394,24 @@ export async function buildEnzoDashboard(
     );
   }
 
-  embed.setDescription(sections.join("\n\n"));
+  const container = new ContainerBuilder().setAccentColor(accentColor);
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(`<@${userId}> • **Enzo • ${username}**`)
+  );
 
-  const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
+  if (hasBanner) {
+    container.addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems(
+        new MediaGalleryItemBuilder().setURL("attachment://enzo_daily_banner.png")
+      )
+    );
+  }
+
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(`${sections.join("\n\n")}\n\n*${footerText}*`)
+  );
+
+  const actionRows: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
 
   // Component 1 & 2: Clickable Checkbox Buttons (up to 10 tasks across 2 rows of 5)
   if (orderedTasks.length > 0) {
@@ -419,7 +426,7 @@ export async function buildEnzoDashboard(
             .setStyle(ButtonStyle.Secondary)
         )
       );
-      components.push(checkboxRow);
+      actionRows.push(checkboxRow);
     }
 
     // Overflow dropdown if there are more than 10 pending tasks
@@ -439,7 +446,7 @@ export async function buildEnzoDashboard(
         .setMaxValues(Math.min(orderedTasks.length, 25))
         .addOptions(checklistOptions);
 
-      components.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(checklistMenu));
+      actionRows.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(checklistMenu));
     }
   }
 
@@ -517,43 +524,52 @@ export async function buildEnzoDashboard(
     );
   }
 
-  components.push(row2);
+  actionRows.push(row2);
 
   // If activeTimer filled all 5 slots of row2, keep 🔄 Refresh accessible on a new row (within Discord's 5-row cap)
-  if ((activeTimer || (studySession && row2.components.length >= 5)) && components.length < 5) {
+  if ((activeTimer || (studySession && row2.components.length >= 5)) && actionRows.length < 5) {
     const refreshRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId(`btn:enzo:board_refresh:${userId}`)
         .setLabel("🔄 Refresh")
         .setStyle(ButtonStyle.Secondary)
     );
-    components.push(refreshRow);
+    actionRows.push(refreshRow);
   }
 
-  const embeds = hasBanner ? [headerEmbed, embed] : [embed.setAuthor({ name: `Enzo • ${username}` })];
-  return { embed, embeds, components, files };
+  for (const row of actionRows) {
+    container.addActionRowComponents(row as any);
+  }
+
+  return { components: [container], files };
 }
 
 const publicTaskBoardMessages = new Map<string, string>();
 const lastTodosPostedDayByGuild = new Map<string, string>();
 
-function messageHasUserBoardComponents(msg: Message, userId: string, botUserId?: string): boolean {
-  if (botUserId && msg.author.id !== botUserId) return false;
-  for (const row of msg.components) {
-    if (!("components" in row)) continue;
-    for (const comp of row.components) {
-      if (
-        "customId" in comp &&
-        typeof comp.customId === "string" &&
-        (comp.customId === `btn:enzo:task_add:${userId}` ||
-          comp.customId.endsWith(`_${userId}`) ||
-          comp.customId.endsWith(`:${userId}`))
-      ) {
-        return true;
-      }
+function collectCustomIds(nodes: any): string[] {
+  const ids: string[] = [];
+  if (!nodes) return ids;
+  for (const node of nodes) {
+    if (node && typeof node.customId === "string") {
+      ids.push(node.customId);
+    }
+    if (node && Array.isArray(node.components)) {
+      ids.push(...collectCustomIds(node.components));
     }
   }
-  return false;
+  return ids;
+}
+
+function messageHasUserBoardComponents(msg: Message, userId: string, botUserId?: string): boolean {
+  if (botUserId && msg.author.id !== botUserId) return false;
+  const ids = collectCustomIds(msg.components);
+  return ids.some(
+    id =>
+      id === `btn:enzo:task_add:${userId}` ||
+      id.endsWith(`_${userId}`) ||
+      id.endsWith(`:${userId}`)
+  );
 }
 
 function messageBelongsToUserBoard(
@@ -612,20 +628,12 @@ export async function findUserPublicTaskBoardMessage(params: {
       const matches = Array.from(recent.values() as Iterable<Message>)
         .filter((m: Message) => {
           if (params.botUserId && m.author.id !== params.botUserId) return false;
-          for (const row of m.components) {
-            if (!("components" in row)) continue;
-            for (const comp of row.components) {
-              if (
-                "customId" in comp &&
-                typeof comp.customId === "string" &&
-                (comp.customId === `btn:enzo:task_add:${params.userId}` ||
-                  comp.customId === `btn:enzo:board_refresh:${params.userId}`)
-              ) {
-                return true;
-              }
-            }
-          }
-          return false;
+          const ids = collectCustomIds(m.components);
+          return ids.some(
+            id =>
+              id === `btn:enzo:task_add:${params.userId}` ||
+              id === `btn:enzo:board_refresh:${params.userId}`
+          );
         })
         .sort((a, b) => b.createdTimestamp - a.createdTimestamp);
       if (matches[0]) return matches[0];
@@ -653,8 +661,8 @@ export async function upsertPublicTaskBoard(
   if (!channel.isSendable()) return null;
 
   const { dayKey, dayStartUtc } = getProductivityDayInfo();
-  const { embeds, components, files } = await buildEnzoDashboard(userId, username);
-  const payload = { content: `<@${userId}>`, embeds, components, files };
+  const { components, files } = await buildEnzoDashboard(userId, username);
+  const payload = { components, files, flags: MessageFlags.IsComponentsV2 as const };
   const key = `${channel.id}:${userId}:${dayKey}`;
 
   const cachedMsgId = publicTaskBoardMessages.get(key);

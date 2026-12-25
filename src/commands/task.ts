@@ -1,5 +1,6 @@
 import {
   SlashCommandBuilder,
+  MessageFlags,
   type ChatInputCommandInteraction
 } from "discord.js";
 import type { BotCommand } from "../types/command.js";
@@ -82,11 +83,11 @@ export const taskCommand: BotCommand = {
     }
 
     await interaction.deferReply();
-    const { embeds, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+    const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
     await interaction.editReply({
-      embeds,
       components,
-      files
+      files,
+      flags: MessageFlags.IsComponentsV2
     });
   }
 };

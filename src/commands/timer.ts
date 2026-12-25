@@ -1,9 +1,13 @@
 import {
   SlashCommandBuilder,
-  EmbedBuilder,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
+  MessageFlags,
   type ChatInputCommandInteraction,
   type Client
 } from "discord.js";
@@ -109,23 +113,39 @@ export const timerCommand: BotCommand = {
     const activeStudy = activeStudySessions.get(userId);
     const hasActive = Boolean(activeTask || activeStudy);
 
-    const { embeds, components, files } = buildPomodoroPresetMenu(
+    const { components, files } = buildPomodoroPresetMenu(
       userId,
       interaction.user.username
     );
 
+    const container = new ContainerBuilder().setAccentColor(
+      hasActive ? 0x22C55E : 0x8B5CF6
+    );
+
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        hasActive
+          ? `### ${interaction.user.username}'s Focus Timer`
+          : `### ${interaction.user.username}`
+      )
+    );
+
+    if (files.length > 0) {
+      container.addMediaGalleryComponents(
+        new MediaGalleryBuilder().addItems(
+          new MediaGalleryItemBuilder().setURL("attachment://enzo_timer_banner.jpg")
+        )
+      );
+    }
+
     if (hasActive) {
       const { embed: liveEmbed } = await buildLiveClockCard(userId, interaction.user.username);
-      const hasBanner = files.length > 0;
-      const liveEmbeds = hasBanner
-        ? [
-            new EmbedBuilder()
-              .setColor(liveEmbed.data.color ?? 0x8B5CF6)
-              .setAuthor({ name: `${interaction.user.username}'s Focus Timer` })
-              .setImage("attachment://enzo_timer_banner.jpg"),
-            EmbedBuilder.from(liveEmbed).setAuthor(null)
-          ]
-        : [liveEmbed];
+      const title = liveEmbed.data.title ?? "⏱️ Active Timer";
+      const desc = liveEmbed.data.description ?? "";
+      const footer = liveEmbed.data.footer?.text ? `\n\n*${liveEmbed.data.footer.text}*` : "";
+      container.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(`**${title}**\n${desc}${footer}`)
+      );
 
       const controlRow = components[1]!;
       if (activeTask) {
@@ -144,21 +164,22 @@ export const timerCommand: BotCommand = {
           .setEmoji("⏹️")
           .setStyle(ButtonStyle.Danger)
       );
+    } else {
+      container.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          "**⏱️ Start Timer**\nPick a preset, custom timer, or one of today's tasks:"
+        )
+      );
+    }
 
-      await interaction.reply({
-        embeds: liveEmbeds,
-        components,
-        files,
-        ephemeral: true
-      });
-      return;
+    for (const row of components) {
+      container.addActionRowComponents(row as ActionRowBuilder<ButtonBuilder>);
     }
 
     await interaction.reply({
-      embeds,
-      components,
+      components: [container],
       files,
-      ephemeral: true
+      flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
     });
   }
 };
