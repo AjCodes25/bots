@@ -265,7 +265,11 @@ export async function getDashboardRenderData(user: User): Promise<DashboardRende
         : activeTimer.accumulatedSeconds;
   }
   const studySession = activeStudySessions.get(userId);
-  if (studySession) {
+  if (
+    studySession &&
+    studySession.sessionType !== "SHORT_BREAK" &&
+    studySession.sessionType !== "LONG_BREAK"
+  ) {
     liveSec += Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000));
   }
 

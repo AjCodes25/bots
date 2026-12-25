@@ -27,6 +27,36 @@ export interface StudySession {
 export const activeStudySessions = new Map<string, StudySession>();
 export const pendingTimerCompletions = new Map<string, ReturnType<typeof buildTimerCompletionPayload>>();
 
+function recordStudyTimerSession(params: {
+  userId: string;
+  sessionType: StudySession["sessionType"];
+  label: string;
+  startedAt: Date;
+  elapsedSeconds: number;
+  targetDurationMinutes: number;
+  taskId?: number | null;
+}): void {
+  const isBreak = params.sessionType === "SHORT_BREAK" || params.sessionType === "LONG_BREAK";
+  if (isBreak || params.elapsedSeconds <= 0) return;
+
+  prisma.timerSession
+    .create({
+      data: {
+        userId: params.userId,
+        taskId: params.taskId ?? null,
+        sessionType: params.sessionType,
+        label: params.label,
+        targetDurationSeconds: params.targetDurationMinutes * 60,
+        accumulatedSeconds: params.elapsedSeconds,
+        status: "COMPLETED",
+        startedAt: params.startedAt,
+        lastResumedAt: params.startedAt,
+        endedAt: new Date()
+      }
+    })
+    .catch(console.error);
+}
+
 export function cancelStudySession(userId: string, recordElapsed: boolean = false): boolean {
   const existing = activeStudySessions.get(userId);
   if (!existing) return false;
@@ -38,6 +68,17 @@ export function cancelStudySession(userId: string, recordElapsed: boolean = fals
     const isBreak = existing.sessionType === "SHORT_BREAK" || existing.sessionType === "LONG_BREAK";
     const elapsedSeconds = Math.max(0, Math.floor((Date.now() - existing.startedAt.getTime()) / 1000));
     const elapsedMinutes = Math.floor(elapsedSeconds / 60);
+    if (!isBreak && elapsedSeconds > 0) {
+      recordStudyTimerSession({
+        userId,
+        sessionType: existing.sessionType,
+        label: existing.label,
+        startedAt: existing.startedAt,
+        elapsedSeconds,
+        targetDurationMinutes: existing.durationMinutes,
+        taskId: existing.taskId
+      });
+    }
     if (!isBreak && elapsedMinutes > 0) {
       prisma.userProfile.upsert({
         where: { userId },
@@ -329,6 +370,16 @@ export function startStudySession(params: {
     let currentStreak = 1;
     const isBreak = params.sessionType === "SHORT_BREAK" || params.sessionType === "LONG_BREAK";
     if (!isBreak && params.durationMinutes > 0) {
+      recordStudyTimerSession({
+        userId: params.userId,
+        sessionType: params.sessionType,
+        label: params.label,
+        startedAt: new Date(now),
+        elapsedSeconds: params.durationMinutes * 60,
+        targetDurationMinutes: params.durationMinutes,
+        taskId: params.taskId
+      });
+
       const updatedProfile = await prisma.userProfile.upsert({
         where: { userId: params.userId },
         create: {
