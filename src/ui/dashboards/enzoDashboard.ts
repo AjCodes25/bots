@@ -140,9 +140,7 @@ export function buildAddTasksDraftCard(
     )
     .setFooter({ text: "💜 You've got this! 💜" });
 
-  if (hasBanner) {
-    embed.setImage("attachment://enzo_daily_banner.png");
-  }
+  // Keep enzo_daily_banner.png as a message attachment (not embed.setImage) so Discord renders it above the embed
 
   const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
   const selectedTask = session.tasks[session.selectedIndex];
@@ -315,9 +313,7 @@ export async function buildEnzoDashboard(
         : "Enzo • Stay productive! 💜"
     });
 
-  if (hasBanner) {
-    embed.setImage("attachment://enzo_daily_banner.png");
-  }
+  // Keep enzo_daily_banner.png as a message attachment (not embed.setImage) so Discord renders it above the embed
 
   const sections: string[] = [];
 
