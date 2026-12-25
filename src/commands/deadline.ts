@@ -1,6 +1,13 @@
+import fs from "fs";
+import path from "path";
 import {
   SlashCommandBuilder,
-  EmbedBuilder,
+  AttachmentBuilder,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
+  MessageFlags,
   type ChatInputCommandInteraction
 } from "discord.js";
 import type { BotCommand } from "../types/command.js";
@@ -66,18 +73,41 @@ export const deadlineCommand: BotCommand = {
         .join("\n");
     };
 
-    const embed = new EmbedBuilder()
-      .setColor(0x8B5CF6)
-      .setTitle("📅 Deadline")
-      .addFields(
-        { name: "• Today", value: formatBucket(buckets[0]!), inline: false },
-        { name: "• Tomorrow", value: formatBucket(buckets[1]!), inline: false },
-        { name: "• In 2 Days", value: formatBucket(buckets[2]!), inline: false },
-        { name: "• In 3 Days", value: formatBucket(buckets[3]!), inline: false }
-      )
-      .setFooter({ text: `Timezone: ${tz}` })
-      .setTimestamp();
+    const bannerPath = path.join(process.cwd(), "assets", "images", "enzo_deadline_banner.png");
+    const files: AttachmentBuilder[] = [];
+    const hasBanner = fs.existsSync(bannerPath);
+    if (hasBanner) {
+      files.push(new AttachmentBuilder(bannerPath, { name: "enzo_deadline_banner.png" }));
+    }
 
-    await interaction.reply({ embeds: [embed], ephemeral: true });
+    const body = [
+      `**• Today**\n${formatBucket(buckets[0]!)}`,
+      `**• Tomorrow**\n${formatBucket(buckets[1]!)}`,
+      `**• In 2 Days**\n${formatBucket(buckets[2]!)}`,
+      `**• In 3 Days**\n${formatBucket(buckets[3]!)}`,
+      `*Timezone: ${tz}*`
+    ].join("\n\n");
+
+    const container = new ContainerBuilder()
+      .setAccentColor(0x8B5CF6)
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(`### 📅 Deadline • ${interaction.user.username}`)
+      );
+
+    if (hasBanner) {
+      container.addMediaGalleryComponents(
+        new MediaGalleryBuilder().addItems(
+          new MediaGalleryItemBuilder().setURL("attachment://enzo_deadline_banner.png")
+        )
+      );
+    }
+
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(body));
+
+    await interaction.reply({
+      components: [container],
+      files,
+      flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
+    });
   }
 };
