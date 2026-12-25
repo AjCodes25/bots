@@ -6,12 +6,16 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
   type User
 } from "discord.js";
 import { prisma } from "../../database/prisma.js";
 import { getUserProfile } from "../users/userService.js";
 import { THEME, renderPercentBar } from "../../utils/theme.js";
-import { renderDashboardImage, type DashboardRenderData } from "./dashboardCanvas.js";
+import { type DashboardRenderData } from "./dashboardCanvas.js";
 import { getProductivityDayInfo } from "../../ui/dashboards/enzoDashboard.js";
 import { getActiveOrPausedUserTimer } from "../../bots/enzo/modules/taskTimerService.js";
 import { activeStudySessions } from "../study/studyService.js";
@@ -358,15 +362,76 @@ export async function getDashboardRenderData(user: User): Promise<DashboardRende
   };
 }
 
+function formatDashboardDuration(totalSeconds: number): string {
+  const mins = Math.floor(totalSeconds / 60);
+  if (mins <= 0) return "0m";
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (hrs > 0 && remMins > 0) return `${hrs}h ${remMins}m`;
+  if (hrs > 0) return `${hrs}h`;
+  return `${remMins}m`;
+}
+
 export async function buildDashboardImagePayload(user: User): Promise<{
+  components: ContainerBuilder[];
   files: AttachmentBuilder[];
-  components: ActionRowBuilder<ButtonBuilder>[];
 }> {
   const data = await getDashboardRenderData(user);
-  const pngBuffer = await renderDashboardImage(data);
-  const attachment = new AttachmentBuilder(pngBuffer, {
-    name: `dashboard_${user.id}.png`
-  });
+  const bannerPath = path.join(process.cwd(), "assets", "images", "enzo_dashboard_banner.jpg");
+  const files: AttachmentBuilder[] = [];
+  const hasBanner = fs.existsSync(bannerPath);
+  if (hasBanner) {
+    files.push(new AttachmentBuilder(bannerPath, { name: "enzo_dashboard_banner.jpg" }));
+  }
+
+  const dayIcons = data.weeklyDays
+    .map(d => {
+      const icon =
+        d.status === "done" || d.status === "today_done"
+          ? "✅"
+          : d.status === "today"
+          ? "⭐"
+          : "➖";
+      return `**${d.label}** ${icon}`;
+    })
+    .join("  ");
+
+  const remainingText =
+    data.remainingToday === 0
+      ? "All tasks completed! ✨"
+      : `${data.remainingToday} remaining`;
+
+  const body = [
+    `**📅 Today's Snapshot**`,
+    `⏱️ Focus: \`${formatDashboardDuration(data.todayFocusSeconds)}\`  •  ✅ Tasks: \`${data.completedToday} / ${data.totalToday}\` (${remainingText})`,
+    `${renderPercentBar(data.dailyProgressPct)}`,
+    ``,
+    `**⏱️ Focus Time**`,
+    `Today: \`${formatDashboardDuration(data.todayFocusSeconds)}\`  •  This Week: \`${formatDashboardDuration(data.weekFocusSeconds)}\``,
+    `All-Time: \`${formatDashboardDuration(data.allTimeFocusSeconds)}\`  •  Avg Session: \`${data.avgSessionMinutes} min\``,
+    ``,
+    `**📊 Weekly Activity**`,
+    `${dayIcons}`,
+    `🔥 Current Streak: \`${data.currentStreak} ${data.currentStreak === 1 ? "Day" : "Days"}\`  •  🏆 Best Streak: \`${data.bestStreak} ${data.bestStreak === 1 ? "Day" : "Days"}\``,
+    ``,
+    `*Small daily wins compound. 🌱*`
+  ].join("\n");
+
+  const container = new ContainerBuilder()
+    .setAccentColor(0x8B5CF6)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(`### 📊 ${user.username}'s Productivity Dashboard`)
+    );
+
+  if (hasBanner) {
+    container.addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems(
+        new MediaGalleryItemBuilder().setURL("attachment://enzo_dashboard_banner.jpg")
+      )
+    );
+  }
+
+  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(body));
 
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
@@ -391,6 +456,8 @@ export async function buildDashboardImagePayload(user: User): Promise<{
       .setStyle(ButtonStyle.Secondary)
   );
 
-  return { files: [attachment], components: [row] };
+  container.addActionRowComponents(row);
+
+  return { components: [container], files };
 }
 

@@ -1,6 +1,7 @@
 import {
   SlashCommandBuilder,
   EmbedBuilder,
+  MessageFlags,
   type ChatInputCommandInteraction
 } from "discord.js";
 import type { BotCommand } from "../types/command.js";
@@ -45,9 +46,9 @@ export const productivityCommand: BotCommand = {
     const stats = await calculateUserStats(userId);
 
     if (subcommand === "dashboard") {
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const payload = await buildDashboardImagePayload(interaction.user);
-      await interaction.editReply({ ...payload });
+      await interaction.editReply({ ...payload, flags: MessageFlags.IsComponentsV2 });
       return;
     }
 
@@ -119,8 +120,8 @@ export const dashboardCommand: BotCommand = {
     .setDescription("Open your personal Bizzies productivity dashboard"),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const payload = await buildDashboardImagePayload(interaction.user);
-    await interaction.editReply({ ...payload });
+    await interaction.editReply({ ...payload, flags: MessageFlags.IsComponentsV2 });
   }
 };

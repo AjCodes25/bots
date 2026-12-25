@@ -138,7 +138,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   if (customId === "btn:enzo:dash_refresh") {
     await interaction.deferUpdate();
     const payload = await buildDashboardImagePayload(interaction.user);
-    await interaction.editReply({ attachments: [], ...payload });
+    await interaction.editReply({ content: null, embeds: [], attachments: [], ...payload, flags: MessageFlags.IsComponentsV2 });
     return true;
   }
 
