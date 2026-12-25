@@ -868,7 +868,7 @@ export function buildPomodoroPresetMenu(
   const embed = new EmbedBuilder()
     .setColor(COZY_PURPLE)
     .setAuthor({ name: username })
-    .setTitle("⏱️ Start Focus Session")
+    .setTitle("⏱️ Start Timer")
     .setDescription(
       (label ? `🎯 **Label:** **${label}**\n\n` : "") +
       "Pick a preset, custom timer, or one of today's tasks:"

@@ -113,26 +113,42 @@ export const timerCommand: BotCommand = {
       interaction.user.username
     );
 
-    const allComponents = [...components];
     if (hasActive) {
-      const activeRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
-        new ButtonBuilder()
-          .setCustomId(`btn:enzo:view_clock:${userId}`)
-          .setLabel("Status")
-          .setEmoji("📊")
-          .setStyle(ButtonStyle.Secondary),
+      const { embed: liveEmbed } = await buildLiveClockCard(userId, interaction.user.username);
+      if (files.length > 0) {
+        liveEmbed.setThumbnail("attachment://enzo_timer_cat.png");
+      }
+
+      const controlRow = components[1]!;
+      if (activeTask) {
+        controlRow.addComponents(
+          new ButtonBuilder()
+            .setCustomId(`btn:enzo:timer_pause:${userId}`)
+            .setLabel(activeTask.status === "PAUSED" ? "Resume" : "Pause")
+            .setEmoji(activeTask.status === "PAUSED" ? "▶️" : "⏸️")
+            .setStyle(ButtonStyle.Primary)
+        );
+      }
+      controlRow.addComponents(
         new ButtonBuilder()
           .setCustomId(`btn:enzo:halt_session:${userId}`)
           .setLabel("Stop Timer")
           .setEmoji("⏹️")
           .setStyle(ButtonStyle.Danger)
       );
-      allComponents.push(activeRow);
+
+      await interaction.reply({
+        embeds: [liveEmbed],
+        components,
+        files,
+        ephemeral: true
+      });
+      return;
     }
 
     await interaction.reply({
       embeds: [embed],
-      components: allComponents,
+      components,
       files,
       ephemeral: true
     });
