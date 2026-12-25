@@ -24,6 +24,8 @@ import { activeGuildPlayers } from "../bots/jax/modules/musicService.js";
 import { startStudySession } from "../modules/study/studyService.js";
 import { buildEnzoDashboard, upsertPublicTaskBoard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
 import { buildTimerHubPayload } from "../commands/timer.js";
+import { buildRemindHubPayload } from "../commands/remind.js";
+import { parseDuration, createReminder } from "../modules/reminders/reminderService.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import { prisma } from "../database/prisma.js";
@@ -262,6 +264,54 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     await interaction.reply({
       content: `🎉 Task **#${taskId}** has been updated! Your public task board has been refreshed.`,
       embeds: [embed],
+      ephemeral: true
+    });
+    return true;
+  }
+
+  if (customId === "modal:enzo:remind_create") {
+    const timeStr = interaction.fields.getTextInputValue("remind_time").trim();
+    const message = interaction.fields.getTextInputValue("remind_message").trim();
+    const repeatRaw = interaction.fields.getTextInputValue("remind_repeat").trim().toLowerCase();
+
+    const durationMs = parseDuration(timeStr);
+    if (!durationMs) {
+      await interaction.reply({
+        content: "⚠️ **Invalid duration!** Use `10m`, `2h`, `1d`, `30s`, or `1h30m`.",
+        ephemeral: true
+      });
+      return true;
+    }
+
+    const validRepeat =
+      repeatRaw === "hourly" || repeatRaw === "daily" || repeatRaw === "weekly"
+        ? repeatRaw
+        : null;
+
+    const remindAt = new Date(Date.now() + durationMs);
+    const reminder = await createReminder({
+      guildId: interaction.guildId,
+      channelId: interaction.channelId ?? "",
+      userId,
+      message,
+      remindAt,
+      isRecurring: Boolean(validRepeat),
+      repeatInterval: validRepeat
+    });
+
+    if (interaction.isFromMessage() && interaction.message?.flags.has(MessageFlags.IsComponentsV2)) {
+      await interaction.deferUpdate();
+      const payload = await buildRemindHubPayload(userId, interaction.user.username);
+      await interaction.editReply({ ...payload, flags: MessageFlags.IsComponentsV2 });
+      await interaction.followUp({
+        content: `⏰ Reminder **#${reminder.id}** set for <t:${Math.floor(remindAt.getTime() / 1000)}:R>!`,
+        ephemeral: true
+      });
+      return true;
+    }
+
+    await interaction.reply({
+      content: `⏰ Reminder **#${reminder.id}** set for <t:${Math.floor(remindAt.getTime() / 1000)}:R>!`,
       ephemeral: true
     });
     return true;

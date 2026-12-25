@@ -26,6 +26,8 @@ import {
 } from "../ui/modals/allModals.js";
 import { buildEnzoDashboard, upsertPublicTaskBoard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildPomodoroPresetMenu, buildAddTasksDraftCard, draftTaskSessions, pendingPomodoroLabels } from "../ui/dashboards/enzoDashboard.js";
 import { buildTimerHubPayload } from "../commands/timer.js";
+import { buildRemindHubPayload, createReminderModal } from "../commands/remind.js";
+import { getUserReminders } from "../modules/reminders/reminderService.js";
 import { calculateUserStats, buildDashboardEmbed, buildDashboardImagePayload, buildWeeklyReportEmbed } from "../modules/productivity/productivityService.js";
 import { buildPersonalNightCheckinCard, buildNightCheckinSummaryCard, upsertPublicNightCheckinSummary } from "../modules/checkins/nightCheckinScheduler.js";
 import { getTodayNightCheckinTasks, saveNightCheckin } from "../modules/checkins/checkinService.js";
@@ -435,6 +437,44 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     await interaction.deferUpdate();
     const { components, files } = await buildTimerHubPayload(userId, interaction.user.username);
     await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
+    return true;
+  }
+
+  if (customId === "btn:enzo:remind_open_modal") {
+    await interaction.showModal(createReminderModal());
+    return true;
+  }
+
+  if (customId === "btn:enzo:remind_refresh") {
+    await interaction.deferUpdate();
+    const payload = await buildRemindHubPayload(userId, interaction.user.username);
+    await interaction.editReply({ ...payload, flags: MessageFlags.IsComponentsV2 });
+    return true;
+  }
+
+  if (customId === "btn:enzo:remind_cancel_picker") {
+    const reminders = await getUserReminders(userId);
+    if (reminders.length === 0) {
+      await interaction.reply({ content: "⚪ You have no active reminders to cancel.", ephemeral: true });
+      return true;
+    }
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId("menu:enzo:remind_cancel_select")
+      .setPlaceholder("🗑️ Select a reminder to cancel...")
+      .addOptions(
+        reminders.slice(0, 25).map(r =>
+          new StringSelectMenuOptionBuilder()
+            .setLabel(`#${r.id}: ${r.message.slice(0, 80)}`)
+            .setDescription(r.isRecurring && r.repeatInterval ? `Recurring: ${r.repeatInterval}` : "One-time reminder")
+            .setValue(r.id.toString())
+            .setEmoji("🔔")
+        )
+      );
+    await interaction.reply({
+      content: "🗑️ Choose a reminder to cancel:",
+      components: [new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(menu)],
+      ephemeral: true
+    });
     return true;
   }
 

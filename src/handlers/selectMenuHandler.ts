@@ -14,6 +14,7 @@ import {
   type MessageActionRowComponentBuilder
 } from "discord.js";
 import { completeTask, getUserTasks, deleteTask, editTask } from "../modules/tasks/taskService.js";
+import { cancelReminder } from "../modules/reminders/reminderService.js";
 import { getUserProfile } from "../modules/users/userService.js";
 import { startTaskTimer } from "../bots/enzo/modules/taskTimerService.js";
 import { updateGuildSettings, getGuildSettings } from "../services/guildService.js";
@@ -266,6 +267,19 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
         ephemeral: true
       });
     }
+    return true;
+  }
+
+  // Enzo: Cancel Reminder from /remind picker
+  if (customId === "menu:enzo:remind_cancel_select" && interaction.isStringSelectMenu()) {
+    const id = parseInt(interaction.values[0] ?? "", 10);
+    const deleted = !isNaN(id) ? await cancelReminder(id, userId) : null;
+    await interaction.update({
+      content: deleted
+        ? `🗑️ Cancelled reminder **#${deleted.id}: ${deleted.message}**. Click **🔄 Refresh** on your Reminders window to update the list.`
+        : `⚠️ Reminder #${id} was not found.`,
+      components: []
+    });
     return true;
   }
 
