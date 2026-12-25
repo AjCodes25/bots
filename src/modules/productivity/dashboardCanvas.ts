@@ -93,9 +93,9 @@ function drawHDivider(ctx: SKRSContext2D, x1: number, x2: number, y: number) {
 }
 
 export async function renderDashboardImage(data: DashboardRenderData): Promise<Buffer> {
-  // 780x1140 readability-first canvas: large fonts + tall cards stay crisp at Discord's ~480px preview width
+  // 780x930 readability-first canvas: large fonts + tall cards stay crisp at Discord's ~480px preview width
   const width = 780;
-  const height = 1140;
+  const height = 930;
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
 
@@ -348,44 +348,12 @@ export async function renderDashboardImage(data: DashboardRenderData): Promise<B
   ctx.fillStyle = "#ffffff";
   ctx.fillText(`${data.bestStreak} ${data.bestStreak === 1 ? "Day" : "Days"}`, width / 2 + 34, 858);
 
-  // 6. Panel 4: Current Goals (y: 888, h: 190)
-  drawPanel(ctx, px, 888, pw, 190);
-  ctx.font = "bold 25px sans-serif";
-  ctx.fillStyle = "#ffffff";
-  ctx.fillText("🎯  Current Goals", px + 26, 932);
-
-  // Daily Goal (full width)
-  ctx.font = "600 19px sans-serif";
-  ctx.fillStyle = "#c4b5fd";
-  ctx.fillText("Daily Goal", px + 30, 968);
-  ctx.font = "bold 24px sans-serif";
-  ctx.fillStyle = data.dailyGoal ? "#ffffff" : "#94a3b8";
-  ctx.fillText(
-    truncateText(ctx, data.dailyGoal ?? "Not set — use /goals", pw - 64),
-    px + 30,
-    998
-  );
-
-  drawHDivider(ctx, px + 26, px + pw - 26, 1014);
-
-  // Weekly Objective (full width)
-  ctx.font = "600 19px sans-serif";
-  ctx.fillStyle = "#c4b5fd";
-  ctx.fillText("🚀 Weekly Objective", px + 30, 1040);
-  ctx.font = "bold 24px sans-serif";
-  ctx.fillStyle = data.weeklyGoal ? "#ffffff" : "#94a3b8";
-  ctx.fillText(
-    truncateText(ctx, data.weeklyGoal ?? "Not set — use /goals", pw - 64),
-    px + 30,
-    1068
-  );
-
-  // 7. Footer
+  // 6. Footer
   const footerText = "Small daily wins compound. 🌱";
   ctx.font = "600 20px sans-serif";
   ctx.fillStyle = "#d8b4fe";
   const fw = ctx.measureText(footerText).width;
-  ctx.fillText(footerText, (width - fw) / 2, 1116);
+  ctx.fillText(footerText, (width - fw) / 2, 906);
 
   return canvas.toBuffer("image/png");
 }
