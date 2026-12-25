@@ -16,6 +16,7 @@ export interface StudySession {
   sessionType: "POMODORO" | "DEEP_STUDY" | "SHORT_BREAK" | "LONG_BREAK" | "CUSTOM";
   label: string;
   durationMinutes: number;
+  autoBreakMinutes?: number;
   taskId?: number | null;
   startedAt: Date;
   endsAt: Date;
@@ -135,6 +136,8 @@ export function buildTimerCompletionPayload(params: {
   label: string;
   durationMinutes: number;
   isBreak: boolean;
+  autoBreakEndsAt?: Date;
+  autoBreakMinutes?: number;
   taskId?: number | null;
   currentStreak?: number;
 }): {
@@ -181,6 +184,25 @@ export function buildTimerCompletionPayload(params: {
       embeds: [embed],
       components: [row],
       files: breakFiles
+    };
+  }
+
+  if (!params.taskId && params.autoBreakEndsAt && params.autoBreakMinutes) {
+    const breakUnix = Math.floor(params.autoBreakEndsAt.getTime() / 1000);
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:halt_session:${params.userId}`)
+        .setLabel("End Break")
+        .setEmoji("⏹️")
+        .setStyle(ButtonStyle.Secondary)
+    );
+    return {
+      content:
+        `<@${params.userId}> Focus session completed! (**${params.label}** — ${params.durationMinutes}m)\n` +
+        `☕ **Compulsory ${params.autoBreakMinutes}m break started automatically** — ends <t:${breakUnix}:R> (<t:${breakUnix}:t>).`,
+      embeds: [],
+      components: [row],
+      files: []
     };
   }
 
@@ -285,6 +307,7 @@ export function startStudySession(params: {
   sessionType: "POMODORO" | "DEEP_STUDY" | "SHORT_BREAK" | "LONG_BREAK" | "CUSTOM";
   label: string;
   durationMinutes: number;
+  autoBreakMinutes?: number;
   taskId?: number | null;
   ephemeralFollowUp?: (options: any) => Promise<any>;
 }): { endsAt: Date } {
@@ -311,16 +334,27 @@ export function startStudySession(params: {
         create: {
           userId: params.userId,
           totalFocusMinutes: params.durationMinutes,
-          dailyFocusMinutes: params.durationMinutes,
           weeklyFocusMinutes: params.durationMinutes
         },
         update: {
           totalFocusMinutes: { increment: params.durationMinutes },
-          dailyFocusMinutes: { increment: params.durationMinutes },
           weeklyFocusMinutes: { increment: params.durationMinutes }
         }
       }).catch(() => null);
       if (updatedProfile) currentStreak = updatedProfile.currentStreak;
+    }
+
+    let autoBreakEndsAt: Date | undefined;
+    if (!isBreak && params.autoBreakMinutes && params.autoBreakMinutes > 0) {
+      const breakRes = startStudySession({
+        client: params.client,
+        userId: params.userId,
+        channelId: params.channelId,
+        sessionType: params.autoBreakMinutes >= 15 ? "LONG_BREAK" : "SHORT_BREAK",
+        label: `${params.autoBreakMinutes}m Break`,
+        durationMinutes: params.autoBreakMinutes
+      });
+      autoBreakEndsAt = breakRes.endsAt;
     }
 
     const payload = buildTimerCompletionPayload({
@@ -328,6 +362,8 @@ export function startStudySession(params: {
       label: params.label,
       durationMinutes: params.durationMinutes,
       isBreak,
+      autoBreakEndsAt,
+      autoBreakMinutes: params.autoBreakMinutes,
       taskId: params.taskId,
       currentStreak
     });
@@ -362,6 +398,7 @@ export function startStudySession(params: {
     sessionType: params.sessionType,
     label: params.label,
     durationMinutes: params.durationMinutes,
+    autoBreakMinutes: params.autoBreakMinutes,
     taskId: params.taskId,
     startedAt: new Date(now),
     endsAt,

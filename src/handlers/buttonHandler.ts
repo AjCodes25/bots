@@ -802,6 +802,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       sessionType: cfg.type,
       label,
       durationMinutes: cfg.work,
+      autoBreakMinutes: cfg.break,
       ephemeralFollowUp: opts => interaction.followUp(opts)
     });
 

@@ -113,9 +113,18 @@ export async function buildTimerHubPayload(userId: string, username: string) {
     hasActive ? 0x22C55E : 0x8B5CF6
   );
 
+  const isBreakActive = Boolean(
+    activeStudy &&
+      (activeStudy.sessionType === "SHORT_BREAK" || activeStudy.sessionType === "LONG_BREAK")
+  );
+
   container.addTextDisplayComponents(
     new TextDisplayBuilder().setContent(
-      hasActive ? `### ${username}'s Focus Timer` : `### ${username}`
+      hasActive
+        ? isBreakActive
+          ? `### ☕ ${username}'s Break Timer`
+          : `### ${username}'s Focus Timer`
+        : `### ${username}`
     )
   );
 

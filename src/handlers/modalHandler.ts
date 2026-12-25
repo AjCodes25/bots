@@ -274,7 +274,8 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     const tag = interaction.fields.getTextInputValue("pomo_tag") || "Custom Focus";
 
     const workMinutes = Math.max(1, Math.min(180, parseInt(workStr, 10) || 25));
-    const breakMinutes = Math.max(1, Math.min(60, parseInt(breakStr, 10) || 5));
+    const parsedBreak = parseInt(breakStr.trim(), 10);
+    const breakMinutes = !isNaN(parsedBreak) && parsedBreak > 0 ? Math.min(60, parsedBreak) : 0;
 
     const { endsAt } = startStudySession({
       client: interaction.client,
@@ -283,6 +284,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       sessionType: "CUSTOM",
       label: tag,
       durationMinutes: workMinutes,
+      autoBreakMinutes: breakMinutes > 0 ? breakMinutes : undefined,
       ephemeralFollowUp: opts => interaction.followUp(opts)
     });
 

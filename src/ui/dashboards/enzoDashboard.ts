@@ -978,17 +978,19 @@ export async function buildLiveClockCard(
     const endsUnix = Math.floor(studySession.endsAt.getTime() / 1000);
     const progressBar = renderProgressBar(elapsedSeconds, totalSeconds);
 
+    const isBreakSession =
+      studySession.sessionType === "SHORT_BREAK" || studySession.sessionType === "LONG_BREAK";
     const embed = new EmbedBuilder()
-      .setColor(COZY_PURPLE)
-      .setAuthor({ name: `${username}'s Focus Timer` })
-      .setTitle(`🍅 ${studySession.label}`)
+      .setColor(isBreakSession ? THEME.PRIMARY : COZY_PURPLE)
+      .setAuthor({ name: isBreakSession ? `${username}'s Break Timer` : `${username}'s Focus Timer` })
+      .setTitle(isBreakSession ? `☕ ${studySession.label}` : `🍅 ${studySession.label}`)
       .setDescription(
-        `🟢 **Status:** Running (\`${studySession.durationMinutes}m\`)\n` +
+        `${isBreakSession ? "☕ **Status:** On Break" : "🟢 **Status:** Running"} (\`${studySession.durationMinutes}m\`)\n` +
         `⏳ **Remaining:** <t:${endsUnix}:R> (ends <t:${endsUnix}:t>)\n` +
         `⏱️ **Elapsed:** \`${formatDuration(elapsedSeconds)}\`\n\n` +
         `${progressBar}`
       )
-      .setFooter({ text: "You'll get a ping alert when time's up! 🔔" });
+      .setFooter({ text: "You'll get a DM alert when time's up! 🔔" });
 
     const row = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
       new ButtonBuilder()
