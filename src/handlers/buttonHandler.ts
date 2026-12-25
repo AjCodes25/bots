@@ -24,10 +24,10 @@ import {
   createModActionModal
 } from "../ui/modals/allModals.js";
 import { buildEnzoDashboard, upsertPublicTaskBoard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildPomodoroPresetMenu, buildAddTasksDraftCard, draftTaskSessions, pendingPomodoroLabels } from "../ui/dashboards/enzoDashboard.js";
-import { calculateUserStats, buildDashboardEmbed } from "../modules/productivity/productivityService.js";
+import { calculateUserStats, buildDashboardEmbed, buildDashboardImagePayload, buildWeeklyReportEmbed } from "../modules/productivity/productivityService.js";
 import { buildPersonalNightCheckinCard, buildNightCheckinSummaryCard, upsertPublicNightCheckinSummary } from "../modules/checkins/nightCheckinScheduler.js";
 import { getTodayNightCheckinTasks, saveNightCheckin } from "../modules/checkins/checkinService.js";
-import { recordDailyTaskActivity } from "../modules/users/userService.js";
+import { recordDailyTaskActivity, getUserProfile } from "../modules/users/userService.js";
 import { buildIvyDashboard } from "../ui/dashboards/ivyDashboard.js";
 import { buildJaxDashboard } from "../ui/dashboards/jaxDashboard.js";
 import {
@@ -129,6 +129,54 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     await interaction.deferReply({ ephemeral: true });
     const stats = await calculateUserStats(userId);
     const embed = buildDashboardEmbed(interaction.user, stats);
+    await interaction.editReply({ embeds: [embed] });
+    return true;
+  }
+
+  if (customId === "btn:enzo:dash_refresh") {
+    await interaction.deferUpdate();
+    const payload = await buildDashboardImagePayload(interaction.user);
+    await interaction.editReply({ attachments: [], ...payload });
+    return true;
+  }
+
+  if (customId === "btn:enzo:dash_goals") {
+    const profile = await getUserProfile(userId);
+    const goalsEmbed = new EmbedBuilder()
+      .setColor(0x8B5CF6)
+      .setTitle("🎯 Your Current Goals")
+      .addFields(
+        {
+          name: "🌅 Daily Goal",
+          value: profile.dailyGoal ? `>>> ${profile.dailyGoal}` : "*Not set yet.*",
+          inline: false
+        },
+        {
+          name: "📅 Weekly Objective",
+          value: profile.weeklyGoal ? `>>> ${profile.weeklyGoal}` : "*Not set yet.*",
+          inline: false
+        }
+      );
+    const goalsRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId("goals_daily_btn").setLabel("🌅 Set Daily Goal").setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId("goals_weekly_btn").setLabel("📅 Set Weekly Objective").setStyle(ButtonStyle.Secondary)
+    );
+    await interaction.reply({ embeds: [goalsEmbed], components: [goalsRow], ephemeral: true });
+    return true;
+  }
+
+  if (customId === "btn:enzo:dash_stats") {
+    await interaction.deferReply({ ephemeral: true });
+    const stats = await calculateUserStats(userId);
+    const embed = buildDashboardEmbed(interaction.user, stats);
+    await interaction.editReply({ embeds: [embed] });
+    return true;
+  }
+
+  if (customId === "btn:enzo:dash_7days") {
+    await interaction.deferReply({ ephemeral: true });
+    const stats = await calculateUserStats(userId);
+    const embed = buildWeeklyReportEmbed(interaction.user, stats);
     await interaction.editReply({ embeds: [embed] });
     return true;
   }

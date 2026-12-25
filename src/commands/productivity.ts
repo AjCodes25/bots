@@ -7,6 +7,7 @@ import type { BotCommand } from "../types/command.js";
 import {
   calculateUserStats,
   buildDashboardEmbed,
+  buildDashboardImagePayload,
   getDashboardFiles,
   buildWeeklyReportEmbed,
   buildMonthlyReportEmbed
@@ -44,8 +45,9 @@ export const productivityCommand: BotCommand = {
     const stats = await calculateUserStats(userId);
 
     if (subcommand === "dashboard") {
-      const embed = buildDashboardEmbed(interaction.user, stats);
-      await interaction.reply({ embeds: [embed], files: getDashboardFiles(), ephemeral: true });
+      await interaction.deferReply({ ephemeral: true });
+      const payload = await buildDashboardImagePayload(interaction.user);
+      await interaction.editReply({ ...payload });
       return;
     }
 
@@ -117,8 +119,8 @@ export const dashboardCommand: BotCommand = {
     .setDescription("Open your personal Bizzies productivity dashboard"),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    const stats = await calculateUserStats(interaction.user.id);
-    const embed = buildDashboardEmbed(interaction.user, stats);
-    await interaction.reply({ embeds: [embed], files: getDashboardFiles(), ephemeral: true });
+    await interaction.deferReply({ ephemeral: true });
+    const payload = await buildDashboardImagePayload(interaction.user);
+    await interaction.editReply({ ...payload });
   }
 };

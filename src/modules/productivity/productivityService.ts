@@ -1,9 +1,20 @@
 import fs from "fs";
 import path from "path";
-import { EmbedBuilder, AttachmentBuilder, type User } from "discord.js";
+import {
+  EmbedBuilder,
+  AttachmentBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  type User
+} from "discord.js";
 import { prisma } from "../../database/prisma.js";
 import { getUserProfile } from "../users/userService.js";
-import { THEME, renderPercentBar, renderProgressBar } from "../../utils/theme.js";
+import { THEME, renderPercentBar } from "../../utils/theme.js";
+import { renderDashboardImage, type DashboardRenderData } from "./dashboardCanvas.js";
+import { getProductivityDayInfo } from "../../ui/dashboards/enzoDashboard.js";
+import { getActiveOrPausedUserTimer } from "../../bots/enzo/modules/taskTimerService.js";
+import { activeStudySessions } from "../study/studyService.js";
 
 export interface ProductivityStats {
   total: number;
@@ -97,12 +108,12 @@ export function buildDashboardEmbed(user: User, stats: ProductivityStats): Embed
     .addFields(
       {
         name: "🎯 Task Completion Rate",
-        value: `${completionBar}\nCompleted: \`${stats.completed} / ${stats.total}\` • Pending: \`${stats.pending}\``,
+        value: `${completionBar}\nCompleted: \`${stats.completed} / ${stats.total}\` • Remaining: \`${stats.pending}\``,
         inline: false
       },
       {
         name: "⏱️ On-Time Reliability",
-        value: `${onTimeBar}\nOn-Time: \`${stats.completedOnTime}\` • Overdue: \`${stats.overdue}\` ${stats.overdue > 0 ? "⚠️" : "✨"}`,
+        value: `${onTimeBar}\nCompleted On Time: \`${stats.completedOnTime}\` • Rate: \`${stats.onTimeRate}%\``,
         inline: false
       },
       {
@@ -111,8 +122,8 @@ export function buildDashboardEmbed(user: User, stats: ProductivityStats): Embed
         inline: false
       },
       {
-        name: "📈 Output Velocity",
-        value: `7 Days: \`${stats.weeklyCompleted} tasks\` • 30 Days: \`${stats.monthlyCompleted} tasks\` • Points: ⭐ \`${stats.totalPoints} pts\``,
+        name: "📈 Recent Output",
+        value: `7 Days: \`${stats.weeklyCompleted} tasks\` • 30 Days: \`${stats.monthlyCompleted} tasks\``,
         inline: false
       }
     )
@@ -204,5 +215,182 @@ export function buildMonthlyReportEmbed(user: User, stats: ProductivityStats): E
     )
     .setFooter({ text: "Bizzies Community • Progress compounding every single day." })
     .setTimestamp();
+}
+
+function getLocalDayKeyForDashboard(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(date);
+  }
+}
+
+export async function getDashboardRenderData(user: User): Promise<DashboardRenderData> {
+  const userId = user.id;
+  const { dayStartUtc } = getProductivityDayInfo();
+  const now = new Date();
+
+  const [profile, allTasks, allSessions, activeTimer] = await Promise.all([
+    getUserProfile(userId),
+    prisma.task.findMany({ where: { userId } }),
+    prisma.timerSession.findMany({
+      where: { userId, status: { in: ["COMPLETED", "RUNNING", "PAUSED"] } }
+    }),
+    getActiveOrPausedUserTimer(userId)
+  ]);
+
+  const tz = profile.timezone || "Asia/Kolkata";
+
+  // Live active focus seconds (not yet finalized in COMPLETED TimerSessions)
+  let liveSec = 0;
+  if (activeTimer) {
+    liveSec +=
+      activeTimer.status === "RUNNING"
+        ? activeTimer.accumulatedSeconds +
+          Math.max(0, Math.floor((Date.now() - activeTimer.lastResumedAt.getTime()) / 1000))
+        : activeTimer.accumulatedSeconds;
+  }
+  const studySession = activeStudySessions.get(userId);
+  if (studySession) {
+    liveSec += Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000));
+  }
+
+  // Completed TimerSessions only (avoids double-counting with Task.actualDurationSeconds)
+  const completedSessions = allSessions.filter(s => s.status === "COMPLETED");
+  const todaySessionSec = completedSessions
+    .filter(s => s.startedAt >= dayStartUtc)
+    .reduce((sum, s) => sum + (s.accumulatedSeconds ?? 0), 0);
+
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
+  const weekSessionSec = completedSessions
+    .filter(s => s.startedAt >= sevenDaysAgo)
+    .reduce((sum, s) => sum + (s.accumulatedSeconds ?? 0), 0);
+  const allSessionSec = completedSessions.reduce(
+    (sum, s) => sum + (s.accumulatedSeconds ?? 0),
+    0
+  );
+
+  const todayFocusSeconds = todaySessionSec + liveSec;
+  const weekFocusSeconds = Math.max(weekSessionSec, (profile.weeklyFocusMinutes ?? 0) * 60) + liveSec;
+  const allTimeFocusSeconds = Math.max(allSessionSec, (profile.totalFocusMinutes ?? 0) * 60) + liveSec;
+
+  const nonZeroSessions = completedSessions.filter(s => s.accumulatedSeconds > 0);
+  const avgSessionMinutes =
+    nonZeroSessions.length > 0
+      ? Math.max(
+          1,
+          Math.round(
+            nonZeroSessions.reduce((sum, s) => sum + s.accumulatedSeconds, 0) /
+              nonZeroSessions.length /
+              60
+          )
+        )
+      : 0;
+
+  // Today's task snapshot
+  const completedToday = allTasks.filter(
+    t => t.status === "COMPLETED" && t.completedAt && t.completedAt >= dayStartUtc
+  ).length;
+  const remainingToday = allTasks.filter(t => t.status === "PENDING").length;
+  const totalToday = completedToday + remainingToday;
+  const dailyProgressPct = totalToday > 0 ? Math.round((completedToday / totalToday) * 100) : 0;
+
+  // Weekly 7-day activity strip (oldest -> today)
+  const activeDayKeys = new Set<string>();
+  for (const t of allTasks) {
+    if (t.status === "COMPLETED" && t.completedAt) {
+      activeDayKeys.add(getLocalDayKeyForDashboard(t.completedAt, tz));
+    }
+  }
+  for (const s of completedSessions) {
+    if (s.accumulatedSeconds > 0) {
+      activeDayKeys.add(getLocalDayKeyForDashboard(s.startedAt, tz));
+    }
+  }
+  if (liveSec > 0) {
+    activeDayKeys.add(getLocalDayKeyForDashboard(now, tz));
+  }
+
+  const weeklyDays: DashboardRenderData["weeklyDays"] = [];
+  const todayKey = getLocalDayKeyForDashboard(now, tz);
+  for (let offset = 6; offset >= 0; offset--) {
+    const d = new Date(now.getTime() - offset * 24 * 60 * 60 * 1000);
+    const key = getLocalDayKeyForDashboard(d, tz);
+    let label = "D";
+    try {
+      label = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "narrow" }).format(d);
+    } catch {
+      label = ["S", "M", "T", "W", "T", "F", "S"][d.getDay()]!;
+    }
+    const isActive = activeDayKeys.has(key);
+    if (key === todayKey) {
+      weeklyDays.push({ label, status: isActive ? "today_done" : "today" });
+    } else {
+      weeklyDays.push({ label, status: isActive ? "done" : "empty" });
+    }
+  }
+
+  return {
+    username: user.username,
+    todayFocusSeconds,
+    weekFocusSeconds,
+    allTimeFocusSeconds,
+    avgSessionMinutes,
+    completedToday,
+    totalToday,
+    remainingToday,
+    dailyProgressPct,
+    weeklyDays,
+    currentStreak: profile.currentStreak,
+    bestStreak: profile.longestStreak,
+    dailyGoal: profile.dailyGoal,
+    weeklyGoal: profile.weeklyGoal
+  };
+}
+
+export async function buildDashboardImagePayload(user: User): Promise<{
+  files: AttachmentBuilder[];
+  components: ActionRowBuilder<ButtonBuilder>[];
+}> {
+  const data = await getDashboardRenderData(user);
+  const pngBuffer = await renderDashboardImage(data);
+  const attachment = new AttachmentBuilder(pngBuffer, {
+    name: `dashboard_${user.id}.png`
+  });
+
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:dash_refresh:${user.id}`)
+      .setLabel("Refresh")
+      .setEmoji("🔄")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:dash_goals:${user.id}`)
+      .setLabel("Goals")
+      .setEmoji("🎯")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:dash_stats:${user.id}`)
+      .setLabel("Stats")
+      .setEmoji("📊")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`btn:enzo:dash_7days:${user.id}`)
+      .setLabel("Last 7 Days")
+      .setEmoji("📅")
+      .setStyle(ButtonStyle.Secondary)
+  );
+
+  return { files: [attachment], components: [row] };
 }
 
