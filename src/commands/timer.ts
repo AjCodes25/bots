@@ -102,82 +102,90 @@ export function startUserTimer(params: {
   return { endsAt };
 }
 
+export async function buildTimerHubPayload(userId: string, username: string) {
+  const activeTask = await getActiveOrPausedUserTimer(userId);
+  const activeStudy = activeStudySessions.get(userId);
+  const hasActive = Boolean(activeTask || activeStudy);
+
+  const { components, files } = buildPomodoroPresetMenu(userId, username);
+
+  const container = new ContainerBuilder().setAccentColor(
+    hasActive ? 0x22C55E : 0x8B5CF6
+  );
+
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(
+      hasActive ? `### ${username}'s Focus Timer` : `### ${username}`
+    )
+  );
+
+  if (files.length > 0) {
+    container.addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems(
+        new MediaGalleryItemBuilder().setURL("attachment://enzo_timer_banner.jpg")
+      )
+    );
+  }
+
+  if (hasActive) {
+    const { embed: liveEmbed } = await buildLiveClockCard(userId, username);
+    const title = liveEmbed.data.title ?? "⏱️ Active Timer";
+    const desc = liveEmbed.data.description ?? "";
+    const footer = liveEmbed.data.footer?.text ? `\n\n*${liveEmbed.data.footer.text}*` : "";
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(`**${title}**\n${desc}${footer}`)
+    );
+
+    const controlRow = components[1]!;
+    if (activeTask) {
+      controlRow.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:timer_pause:${userId}`)
+          .setLabel(activeTask.status === "PAUSED" ? "Resume" : "Pause")
+          .setEmoji(activeTask.status === "PAUSED" ? "▶️" : "⏸️")
+          .setStyle(ButtonStyle.Primary)
+      );
+    }
+    controlRow.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:timer_hub_refresh:${userId}`)
+        .setLabel("Refresh")
+        .setEmoji("🔄")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:halt_session:${userId}`)
+        .setLabel("Stop Timer")
+        .setEmoji("⏹️")
+        .setStyle(ButtonStyle.Danger)
+    );
+  } else {
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        "**⏱️ Start Timer**\nPick a preset, custom timer, or one of today's tasks:"
+      )
+    );
+  }
+
+  for (const row of components) {
+    container.addActionRowComponents(row as ActionRowBuilder<ButtonBuilder>);
+  }
+
+  return { components: [container], files };
+}
+
 export const timerCommand: BotCommand = {
   data: new SlashCommandBuilder()
     .setName("timer")
     .setDescription("Open your focus timer hub"),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    const userId = interaction.user.id;
-    const activeTask = await getActiveOrPausedUserTimer(userId);
-    const activeStudy = activeStudySessions.get(userId);
-    const hasActive = Boolean(activeTask || activeStudy);
-
-    const { components, files } = buildPomodoroPresetMenu(
-      userId,
+    const { components, files } = await buildTimerHubPayload(
+      interaction.user.id,
       interaction.user.username
     );
 
-    const container = new ContainerBuilder().setAccentColor(
-      hasActive ? 0x22C55E : 0x8B5CF6
-    );
-
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        hasActive
-          ? `### ${interaction.user.username}'s Focus Timer`
-          : `### ${interaction.user.username}`
-      )
-    );
-
-    if (files.length > 0) {
-      container.addMediaGalleryComponents(
-        new MediaGalleryBuilder().addItems(
-          new MediaGalleryItemBuilder().setURL("attachment://enzo_timer_banner.jpg")
-        )
-      );
-    }
-
-    if (hasActive) {
-      const { embed: liveEmbed } = await buildLiveClockCard(userId, interaction.user.username);
-      const title = liveEmbed.data.title ?? "⏱️ Active Timer";
-      const desc = liveEmbed.data.description ?? "";
-      const footer = liveEmbed.data.footer?.text ? `\n\n*${liveEmbed.data.footer.text}*` : "";
-      container.addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(`**${title}**\n${desc}${footer}`)
-      );
-
-      const controlRow = components[1]!;
-      if (activeTask) {
-        controlRow.addComponents(
-          new ButtonBuilder()
-            .setCustomId(`btn:enzo:timer_pause:${userId}`)
-            .setLabel(activeTask.status === "PAUSED" ? "Resume" : "Pause")
-            .setEmoji(activeTask.status === "PAUSED" ? "▶️" : "⏸️")
-            .setStyle(ButtonStyle.Primary)
-        );
-      }
-      controlRow.addComponents(
-        new ButtonBuilder()
-          .setCustomId(`btn:enzo:halt_session:${userId}`)
-          .setLabel("Stop Timer")
-          .setEmoji("⏹️")
-          .setStyle(ButtonStyle.Danger)
-      );
-    } else {
-      container.addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          "**⏱️ Start Timer**\nPick a preset, custom timer, or one of today's tasks:"
-        )
-      );
-    }
-
-    for (const row of components) {
-      container.addActionRowComponents(row as ActionRowBuilder<ButtonBuilder>);
-    }
-
     await interaction.reply({
-      components: [container],
+      components,
       files,
       flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]
     });

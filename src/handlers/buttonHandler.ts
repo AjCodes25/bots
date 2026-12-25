@@ -25,6 +25,7 @@ import {
   createModActionModal
 } from "../ui/modals/allModals.js";
 import { buildEnzoDashboard, upsertPublicTaskBoard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildPomodoroPresetMenu, buildAddTasksDraftCard, draftTaskSessions, pendingPomodoroLabels } from "../ui/dashboards/enzoDashboard.js";
+import { buildTimerHubPayload } from "../commands/timer.js";
 import { calculateUserStats, buildDashboardEmbed, buildDashboardImagePayload, buildWeeklyReportEmbed } from "../modules/productivity/productivityService.js";
 import { buildPersonalNightCheckinCard, buildNightCheckinSummaryCard, upsertPublicNightCheckinSummary } from "../modules/checkins/nightCheckinScheduler.js";
 import { getTodayNightCheckinTasks, saveNightCheckin } from "../modules/checkins/checkinService.js";
@@ -427,6 +428,13 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     updateTaskTimerFollowUp(userId, opts => interaction.followUp(opts));
     const { embed, components } = await buildLiveClockCard(userId, interaction.user.username);
     await interaction.update({ embeds: [embed], components });
+    return true;
+  }
+
+  if (customId === "btn:enzo:timer_hub_refresh") {
+    await interaction.deferUpdate();
+    const { components, files } = await buildTimerHubPayload(userId, interaction.user.username);
+    await interaction.editReply({ components, files });
     return true;
   }
 
