@@ -698,6 +698,23 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   if (customId === "btn:enzo:halt_session") {
     cancelStudySession(userId, true);
     await stopTaskTimer(userId, interaction.client);
+    if (interaction.message.flags.has(MessageFlags.IsComponentsV2)) {
+      await interaction.deferUpdate();
+      const { components: v2Components, files: v2Files } = await buildTimerHubPayload(
+        userId,
+        interaction.user.username
+      );
+      await interaction.editReply({
+        components: v2Components,
+        files: v2Files,
+        flags: MessageFlags.IsComponentsV2
+      });
+      await interaction.followUp({
+        content: `⏹️ **Session Halted & Logged.** Great work today!`,
+        ephemeral: true
+      });
+      return true;
+    }
     await interaction.reply({
       content: `⏹️ **Session Halted & Logged.** Great work today! Rest, hydrate, and check your stats anytime with \`/enzo\`.`,
       ephemeral: true
@@ -720,6 +737,20 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       await pauseTaskTimer(userId);
     }
     updateTaskTimerFollowUp(userId, opts => interaction.followUp(opts));
+
+    const isTimerHub = JSON.stringify(interaction.message.components).includes("timer_hub_refresh");
+    if (isTimerHub) {
+      const { components: v2Components, files: v2Files } = await buildTimerHubPayload(
+        userId,
+        interaction.user.username
+      );
+      await interaction.editReply({
+        components: v2Components,
+        files: v2Files,
+        flags: MessageFlags.IsComponentsV2
+      });
+      return true;
+    }
 
     const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
     await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
