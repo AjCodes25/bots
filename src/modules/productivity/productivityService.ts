@@ -86,12 +86,12 @@ export function buildDashboardEmbed(user: User, stats: ProductivityStats): Embed
     stats.currentStreak >= 30
       ? "💎 Titan"
       : stats.currentStreak >= 14
-      ? "🔥 Dedicated"
-      : stats.currentStreak >= 7
-      ? "⚡ Consistent"
-      : stats.currentStreak >= 3
-      ? "🌱 Heating Up"
-      : "🚀 In Motion";
+        ? "🔥 Dedicated"
+        : stats.currentStreak >= 7
+          ? "⚡ Consistent"
+          : stats.currentStreak >= 3
+            ? "🌱 Heating Up"
+            : "🚀 In Motion";
 
   const completionBar = renderPercentBar(stats.completionRate);
   const onTimeBar = renderPercentBar(stats.onTimeRate);
@@ -261,7 +261,7 @@ export async function getDashboardRenderData(user: User): Promise<DashboardRende
     liveSec +=
       activeTimer.status === "RUNNING"
         ? activeTimer.accumulatedSeconds +
-          Math.max(0, Math.floor((Date.now() - activeTimer.lastResumedAt.getTime()) / 1000))
+        Math.max(0, Math.floor((Date.now() - activeTimer.lastResumedAt.getTime()) / 1000))
         : activeTimer.accumulatedSeconds;
   }
   const studySession = activeStudySessions.get(userId);
@@ -296,19 +296,23 @@ export async function getDashboardRenderData(user: User): Promise<DashboardRende
   const avgSessionMinutes =
     nonZeroSessions.length > 0
       ? Math.max(
-          1,
-          Math.round(
-            nonZeroSessions.reduce((sum, s) => sum + s.accumulatedSeconds, 0) /
-              nonZeroSessions.length /
-              60
-          )
+        1,
+        Math.round(
+          nonZeroSessions.reduce((sum, s) => sum + s.accumulatedSeconds, 0) /
+          nonZeroSessions.length /
+          60
         )
+      )
       : 0;
 
   // Today's task snapshot
   const completedToday = allTasks.filter(
     t => t.status === "COMPLETED" && t.completedAt && t.completedAt >= dayStartUtc
   ).length;
+  const completedThisWeek = allTasks.filter(
+    t => t.status === "COMPLETED" && t.completedAt && t.completedAt >= sevenDaysAgo
+  ).length;
+  const completedAllTime = allTasks.filter(t => t.status === "COMPLETED").length;
   const remainingToday = allTasks.filter(t => t.status === "PENDING").length;
   const totalToday = completedToday + remainingToday;
   const dailyProgressPct = totalToday > 0 ? Math.round((completedToday / totalToday) * 100) : 0;
@@ -355,6 +359,8 @@ export async function getDashboardRenderData(user: User): Promise<DashboardRende
     allTimeFocusSeconds,
     avgSessionMinutes,
     completedToday,
+    completedThisWeek,
+    completedAllTime,
     totalToday,
     remainingToday,
     dailyProgressPct,
@@ -394,8 +400,8 @@ export async function buildDashboardImagePayload(user: User): Promise<{
         d.status === "done" || d.status === "today_done"
           ? "✅"
           : d.status === "today"
-          ? "⭐"
-          : "➖";
+            ? "⭐"
+            : "➖";
       return `**${d.label}** ${icon}`;
     })
     .join("  ");
@@ -413,6 +419,9 @@ export async function buildDashboardImagePayload(user: User): Promise<{
     `**⏱️ Focus Time**`,
     `Today: \`${formatDashboardDuration(data.todayFocusSeconds)}\`  •  This Week: \`${formatDashboardDuration(data.weekFocusSeconds)}\``,
     `All-Time: \`${formatDashboardDuration(data.allTimeFocusSeconds)}\`  •  Avg Session: \`${data.avgSessionMinutes} min\``,
+    ``,
+    `**✅ Tasks Completed**`,
+    `Today: \`${data.completedToday}\`  •  This Week: \`${data.completedThisWeek ?? 0}\`  •  All-Time: \`${data.completedAllTime ?? 0}\``,
     ``,
     `**📊 Weekly Activity**`,
     `${dayIcons}`,

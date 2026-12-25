@@ -9,6 +9,8 @@ export interface DashboardRenderData {
   allTimeFocusSeconds: number;
   avgSessionMinutes: number;
   completedToday: number;
+  completedThisWeek?: number;
+  completedAllTime?: number;
   totalToday: number;
   remainingToday: number;
   dailyProgressPct: number;
