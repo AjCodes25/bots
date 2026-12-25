@@ -40,35 +40,31 @@ export const enzoHubCommand: BotCommand = {
         {
           name: "📋 Tasks",
           value: [
-            `${cmd("add task")} • Open the Add Tasks popup directly`,
+            `${cmd("add task")} • Open the 5-task Add Tasks popup directly`,
             `${cmd("mytask")} • Open your private dismissible task board`,
-            `${cmd("findmytask")} • Jump straight to your \`#to-dos\` board`,
-            `${cmd("completed")} • View your completed tasks & recorded time`,
-            `${cmd("incomplete")} • View your incomplete & pending tasks`
+            `${cmd("findmytask")} • Jump straight to your \`#to-dos\` message`
           ].join("\n"),
           inline: false
         },
         {
           name: "⏱️ Focus Timer",
           value: [
-            `${cmd("timer")} • Open your Focus Timer Hub (presets, custom, & task timer)`
+            `${cmd("timer")} • Pick **pomodoro**, **custom**, **status**, **cancel** (or press Enter for the hub)`
           ].join("\n"),
           inline: false
         },
         {
           name: "🎯 Deadlines & Reminders",
           value: [
-            `${cmd("deadline")} • View deadlines grouped by Today, Tomorrow, In 2 Days, & In 3 Days`,
-            `${cmd("remind set")} • Set personal reminders (\`list\` / \`cancel\`)`
+            `${cmd("deadline")} • Pick **upcoming**, **today**, **reschedule**, or **settings**`
           ].join("\n"),
           inline: false
         },
         {
           name: "📊 Analytics & Leaderboard",
           value: [
-            `${cmd("dashboard")} • View your visual Productivity Dashboard`,
-            `${cmd("goals")} • Set your daily North Star & weekly objective`,
-            `${cmd("leaderboard")} • View the weekly focus & tasks leaderboard`
+            `${cmd("dashboard")} • View your Personal Productivity Dashboard`,
+            `${cmd("leaderboard")} • Weekly \`/timer\` focus & \`/add\` tasks leaderboard`
           ].join("\n"),
           inline: false
         }

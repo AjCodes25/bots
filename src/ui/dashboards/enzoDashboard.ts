@@ -18,7 +18,6 @@ import { getActiveOrPausedUserTimer, calculateTrackedHours, formatDuration } fro
 import { activeStudySessions } from "../../modules/study/studyService.js";
 import { getUserProfile } from "../../modules/users/userService.js";
 import { THEME, renderProgressBar } from "../../utils/theme.js";
-import { renderTaskBoardImage, type TaskCardItem } from "./taskBoardCanvas.js";
 
 const COZY_PURPLE = 0x8B5CF6;
 const DAY_ROLLOVER_HOUR = 2; // 2:00 AM
@@ -257,46 +256,30 @@ function computeTaskElapsedSeconds(session: { status: string; accumulatedSeconds
   return session.accumulatedSeconds + sinceResume;
 }
 
-function formatDeadlineLabel(deadline: Date | null, now: Date): { label: string | null; isOverdue: boolean } {
-  if (!deadline) return { label: null, isOverdue: false };
-  const diffMs = deadline.getTime() - now.getTime();
-  const absMins = Math.round(Math.abs(diffMs) / 60_000);
-  if (diffMs < 0) {
-    if (absMins < 60) return { label: `Overdue ${absMins}m`, isOverdue: true };
-    const hrs = Math.round(absMins / 60);
-    if (hrs < 24) return { label: `Overdue ${hrs}h`, isOverdue: true };
-    const days = Math.round(hrs / 24);
-    return { label: `Overdue ${days}d`, isOverdue: true };
-  }
-  if (absMins < 60) return { label: `Due in ${Math.max(1, absMins)}m`, isOverdue: false };
-  const hrs = Math.round(absMins / 60);
-  if (hrs < 24) return { label: `Due in ${hrs}h`, isOverdue: false };
-  const days = Math.round(hrs / 24);
-  return { label: days === 1 ? "Due in a day" : `Due in ${days} days`, isOverdue: false };
-}
-
 export async function buildEnzoDashboard(
   userId: string,
   username: string
 ): Promise<{
-  embeds: EmbedBuilder[];
+  embed: EmbedBuilder;
   components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
   files: AttachmentBuilder[];
 }> {
-  const { dayStartUtc } = getProductivityDayInfo();
-  const [pendingTasks, completedTasks, activeTimer, profile, completedTodaySessions] = await Promise.all([
+  const [pendingTasks, completedTasks, activeTimer, profile] = await Promise.all([
     getUserTasks(userId, "PENDING"),
     getUserTasks(userId, "COMPLETED"),
     getActiveOrPausedUserTimer(userId),
-    getUserProfile(userId),
-    prisma.timerSession.findMany({
-      where: { userId, startedAt: { gte: dayStartUtc }, status: "COMPLETED" },
-      select: { accumulatedSeconds: true }
-    })
+    getUserProfile(userId)
   ]);
 
+  const mascotPath = path.join(process.cwd(), "assets", "images", "enzo_mascot.png");
+  const files: AttachmentBuilder[] = [];
+  const hasMascot = fs.existsSync(mascotPath);
+  if (hasMascot) {
+    files.push(new AttachmentBuilder(mascotPath, { name: "enzo_mascot.png" }));
+  }
+
   const studySession = activeStudySessions.get(userId);
-  const now = new Date();
+  const hasAnyTimer = Boolean(activeTimer || studySession);
 
   const priorityRank = (priority: string): number => {
     switch (priority.toLowerCase()) {
@@ -311,6 +294,8 @@ export async function buildEnzoDashboard(
   };
   const byPriority = (a: Task, b: Task) => priorityRank(a.priority) - priorityRank(b.priority);
 
+  const { dayStartUtc } = getProductivityDayInfo();
+  const now = new Date();
   const todayTasks = pendingTasks
     .filter(t => (t.deadline ? t.deadline >= now : t.createdAt >= dayStartUtc))
     .sort(byPriority);
@@ -319,90 +304,85 @@ export async function buildEnzoDashboard(
     .sort(byPriority);
   const orderedTasks = [...todayTasks, ...previousTasks];
 
-  const completedToday = completedTasks.filter(
-    t => t.completedAt && t.completedAt >= dayStartUtc
-  );
+  const embed = new EmbedBuilder()
+    .setColor(hasAnyTimer ? THEME.SUCCESS : COZY_PURPLE)
+    .setAuthor({ name: `Enzo • ${username}` })
+    .setFooter({
+      text: profile.currentStreak > 0
+        ? `Stay productive! 💜 • 🔥 ${profile.currentStreak}d streak • ✅ ${completedTasks.length} done`
+        : "Enzo • Stay productive! 💜"
+    });
+
+  if (hasMascot) {
+    embed.setThumbnail("attachment://enzo_mascot.png");
+  }
+
+  const sections: string[] = [];
 
   const activeTaskElapsedSec = activeTimer ? computeTaskElapsedSeconds(activeTimer) : 0;
-  const studyElapsedSec = studySession
-    ? Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000))
-    : 0;
-
-  const todayFocusSeconds =
-    completedTodaySessions.reduce((sum, s) => sum + (s.accumulatedSeconds ?? 0), 0) +
-    activeTaskElapsedSec +
-    studyElapsedSec;
-
-  const toCardItem = (t: Task, isCompleted: boolean): TaskCardItem => {
-    const liveExtra = activeTimer && activeTimer.taskId === t.id ? activeTaskElapsedSec : 0;
-    const dl = isCompleted ? { label: null, isOverdue: false } : formatDeadlineLabel(t.deadline, now);
-    return {
-      title: t.title,
-      priority: t.priority,
-      estimatedMinutes: t.estimatedMinutes ?? null,
-      recordedSeconds: (t.actualDurationSeconds ?? 0) + liveExtra,
-      deadlineLabel: dl.label,
-      isOverdue: dl.isOverdue,
-      isCompleted
-    };
+  const formatTaskLine = (t: Task) => {
+    const extras: string[] = [formatDraftPriority(t.priority)];
+    if (t.estimatedMinutes) extras.push(`Est: \`${t.estimatedMinutes}m\``);
+    const liveExtraSec = activeTimer && activeTimer.taskId === t.id ? activeTaskElapsedSec : 0;
+    const totalRecordedSec = (t.actualDurationSeconds ?? 0) + liveExtraSec;
+    extras.push(`Recorded: \`${totalRecordedSec > 0 ? formatDuration(totalRecordedSec) : "0m"}\``);
+    if (t.deadline) extras.push(`due <t:${Math.floor(t.deadline.getTime() / 1000)}:R>`);
+    return `☐ **${t.title}** — ${extras.join(" • ")}`;
   };
 
-  const MAX_ACTIVE_CARDS = 8;
-  const MAX_COMPLETED_CARDS = 5;
+  // Section 1: Your tasks (for today)
+  if (todayTasks.length > 0) {
+    const lines = todayTasks.slice(0, 10).map(formatTaskLine).join("\n");
+    const overflow = todayTasks.length > 10 ? `\n*+${todayTasks.length - 10} more...*` : "";
+    sections.push(`**Your tasks :**\n${lines}${overflow}`);
+  } else {
+    sections.push(`**Your tasks :**\n*No tasks for today yet.*`);
+  }
 
-  let activeTimerBanner: {
-    label: string;
-    isRunning: boolean;
-    recordedSeconds: number;
-    targetSeconds: number;
-    statusText: string;
-  } | null = null;
+  // Section 2: Pending tasks (from previous days, if any)
+  if (previousTasks.length > 0) {
+    const lines = previousTasks.slice(0, 10).map(formatTaskLine).join("\n");
+    const overflow = previousTasks.length > 10 ? `\n*+${previousTasks.length - 10} more...*` : "";
+    sections.push(`**Pending tasks :**\n${lines}${overflow}`);
+  }
 
+  // Compact Timer UI (shown at bottom when a timer is active)
   if (activeTimer) {
     const estMinutes = activeTimer.task?.estimatedMinutes && activeTimer.task.estimatedMinutes > 0
       ? activeTimer.task.estimatedMinutes
       : 25;
     const targetSeconds = estMinutes * 60;
-    const totalRecordedSeconds = (activeTimer.task?.actualDurationSeconds ?? 0) + activeTaskElapsedSec;
+    const elapsedSeconds = activeTaskElapsedSec;
+    const totalRecordedSeconds = (activeTimer.task?.actualDurationSeconds ?? 0) + elapsedSeconds;
     const remainingSeconds = Math.max(0, targetSeconds - totalRecordedSeconds);
+    const taskTitle = activeTimer.task ? activeTimer.task.title : activeTimer.label;
+    const progressBar = renderProgressBar(totalRecordedSeconds, targetSeconds);
     const isRunning = activeTimer.status === "RUNNING";
-    activeTimerBanner = {
-      label: activeTimer.task ? activeTimer.task.title : activeTimer.label,
-      isRunning,
-      recordedSeconds: totalRecordedSeconds,
-      targetSeconds,
-      statusText: isRunning
+    const endsUnix = Math.floor(Date.now() / 1000) + remainingSeconds;
+
+    sections.push(
+      `⏱️ **${taskTitle}** • ${isRunning ? "🟢 Running" : "🟡 Paused"}\n` +
+      (isRunning
         ? (remainingSeconds > 0
-            ? `Recorded: ${formatDuration(totalRecordedSeconds)} / ${estMinutes}m`
-            : `Overtime: ${formatDuration(totalRecordedSeconds)} / ${estMinutes}m`)
-        : `Paused at ${formatDuration(totalRecordedSeconds)} / ${estMinutes}m`
-    };
+            ? `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>) • Recorded \`${formatDuration(totalRecordedSeconds)}\`\n`
+            : `🔥 Overtime • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`)
+        : `⏸️ Paused • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`) +
+      `${progressBar}`
+    );
   } else if (studySession) {
-    const targetSeconds = studySession.durationMinutes * 60;
-    activeTimerBanner = {
-      label: studySession.label,
-      isRunning: true,
-      recordedSeconds: studyElapsedSec,
-      targetSeconds,
-      statusText: `Elapsed: ${formatDuration(studyElapsedSec)} / ${studySession.durationMinutes}m`
-    };
+    const totalSeconds = studySession.durationMinutes * 60;
+    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000));
+    const endsUnix = Math.floor(studySession.endsAt.getTime() / 1000);
+    const progressBar = renderProgressBar(elapsedSeconds, totalSeconds);
+
+    sections.push(
+      `🍅 **${studySession.label}** • 🟢 Running\n` +
+      `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>)\n` +
+      `${progressBar}`
+    );
   }
 
-  const pngBuffer = await renderTaskBoardImage({
-    username,
-    activeTasks: orderedTasks.slice(0, MAX_ACTIVE_CARDS).map(t => toCardItem(t, false)),
-    completedTasks: completedToday.slice(0, MAX_COMPLETED_CARDS).map(t => toCardItem(t, true)),
-    overflowActiveCount: Math.max(0, orderedTasks.length - MAX_ACTIVE_CARDS),
-    overflowCompletedCount: Math.max(0, completedToday.length - MAX_COMPLETED_CARDS),
-    activeTimerBanner,
-    todayFocusSeconds,
-    completedCount: completedToday.length,
-    totalCount: completedToday.length + orderedTasks.length,
-    remainingCount: orderedTasks.length,
-    currentStreak: profile.currentStreak
-  });
-
-  const files = [new AttachmentBuilder(pngBuffer, { name: `tasks_${userId}.png` })];
+  embed.setDescription(sections.join("\n\n"));
 
   const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
 
@@ -530,7 +510,7 @@ export async function buildEnzoDashboard(
     components.push(refreshRow);
   }
 
-  return { embeds: [], components, files };
+  return { embed, components, files };
 }
 
 const publicTaskBoardMessages = new Map<string, string>();
@@ -652,8 +632,8 @@ export async function upsertPublicTaskBoard(
   if (!channel.isSendable()) return null;
 
   const { dayKey, dayStartUtc } = getProductivityDayInfo();
-  const { embeds, components, files } = await buildEnzoDashboard(userId, username);
-  const payload = { content: `<@${userId}>`, embeds, components, files, attachments: [] };
+  const { embed, components, files } = await buildEnzoDashboard(userId, username);
+  const payload = { content: `<@${userId}>`, embeds: [embed], components, files };
   const key = `${channel.id}:${userId}:${dayKey}`;
 
   const cachedMsgId = publicTaskBoardMessages.get(key);
