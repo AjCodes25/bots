@@ -55,6 +55,21 @@ export function registerMessageCreateEvent(client: Client) {
       // Track DISBOARD & A.I /bump messages in #listed-sites for bump reminders
       await handleListedSitesBumpMessage(message);
 
+      // 0a. Handle "@Ivy help me" in any channel
+      if (
+        message.guild &&
+        !message.author.bot &&
+        message.client.user &&
+        message.mentions.has(message.client.user.id) &&
+        /\bhelp\s*me\b/i.test(message.content)
+      ) {
+        await message.reply({
+          content: `<@${message.author.id}> Go through <#1580932264437612554> — you might find it helpful.`,
+          allowedMentions: { users: [message.author.id] }
+        }).catch(() => null);
+        return;
+      }
+
       // 0. Handle @Ivy @user reports
       if (await handleIvyMentionReport(message)) return;
 
