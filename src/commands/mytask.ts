@@ -18,11 +18,15 @@ export const mytaskCommand: BotCommand = {
 
   async execute(interaction: ChatInputCommandInteraction) {
     await interaction.deferReply({ ephemeral: true });
-    const board = await buildEnzoDashboard(
+    const { embed, components, files } = await buildEnzoDashboard(
       interaction.user.id,
       interaction.user.username
     );
-    await interaction.editReply({ ...board });
+    await interaction.editReply({
+      embeds: [embed],
+      components,
+      files
+    });
   }
 };
 

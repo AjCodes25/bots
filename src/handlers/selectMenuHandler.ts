@@ -50,8 +50,8 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
 
     if (selected === "open_enzo") {
       await interaction.deferUpdate();
-      const board = await buildEnzoDashboard(userId, interaction.user.username);
-      await interaction.followUp({ ...board, ephemeral: true });
+      const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
+      await interaction.editReply({ embeds: [embed], components });
       return true;
     }
 
@@ -239,8 +239,8 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
     }
 
     // Refresh and re-render the dashboard
-    const board = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ ...board });
+    const { embed, components } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.editReply({ embeds: [embed], components });
 
     if (completedIds.length > 0) {
       await interaction.followUp({
@@ -272,19 +272,12 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
       return true;
     }
 
-    if (interaction.channel?.isSendable()) {
-      await upsertPublicTaskBoard(
-        interaction.channel,
-        userId,
-        interaction.user.username,
-        interaction.client.user?.id
-      );
-    }
+    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.editReply({ embeds: [embed], components, files });
 
-    await interaction.editReply({
+    await interaction.followUp({
       content: `⏱️ Timer started for task **#${taskId}: ${res.task?.title}**! Estimated target: \`${res.task?.estimatedMinutes ?? 0}m\`.`,
-      embeds: [],
-      components: []
+      ephemeral: true
     });
     return true;
   }

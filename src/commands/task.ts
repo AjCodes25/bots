@@ -82,7 +82,11 @@ export const taskCommand: BotCommand = {
     }
 
     await interaction.deferReply();
-    const board = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ ...board });
+    const { embed, components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+    await interaction.editReply({
+      embeds: [embed],
+      components,
+      files
+    });
   }
 };
