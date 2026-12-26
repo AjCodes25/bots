@@ -32,42 +32,34 @@ export const enzoHubCommand: BotCommand = {
         name: `${client.user.username} • Bizzies Command Directory`,
         iconURL: client.user.displayAvatarURL()
       })
-      .setTitle("🚀 Bizzies Productivity Commands")
-      .setDescription(
-        ">>> Click any command below to auto-fill it in your message bar."
-      )
+      .setTitle("🚀 Enzo Commands")
+      .setDescription("Tap any command below to run it:")
       .addFields(
         {
           name: "📋 Tasks",
           value: [
-            `${cmd("add task")} • Open the 5-task Add Tasks popup directly`,
-            `${cmd("mytask")} • Open your private dismissible task board`,
-            `${cmd("findmytask")} • Jump straight to your \`#to-dos\` message`,
-            `${cmd("completed")} • View your completed tasks & recorded focus time`,
-            `${cmd("incomplete")} • View your incomplete & pending tasks`
+            `${cmd("add task")} — Add 5 tasks and save, then click "Add Task" to add more.`,
+            `${cmd("mytask")} — Open your private task board`,
+            `${cmd("findmytask")} — Jump to your \`#to-dos\` board`,
+            `${cmd("completed")} — View completed tasks`,
+            `${cmd("incomplete")} — View pending tasks`
           ].join("\n"),
           inline: false
         },
         {
-          name: "⏱️ Focus Timer",
+          name: "⏱️ Timer & Deadlines",
           value: [
-            `${cmd("timer")} • Open your focus timer hub (Presets, Custom, Today's Task Timer)`
+            `${cmd("timer")} — Start or manage a timer`,
+            `${cmd("deadline")} — View upcoming deadlines`,
+            `${cmd("reminder")} — Set or manage reminders`
           ].join("\n"),
           inline: false
         },
         {
-          name: "🎯 Deadlines & Reminders",
+          name: "📊 Progress",
           value: [
-            `${cmd("deadline")} • View upcoming deadlines (Today, Tomorrow, In 2 Days, In 3 Days)`,
-            `${cmd("reminder")} • Open your interactive reminders window (set, view, cancel)`
-          ].join("\n"),
-          inline: false
-        },
-        {
-          name: "📊 Analytics & Leaderboard",
-          value: [
-            `${cmd("dashboard")} • View your custom Productivity Dashboard`,
-            `${cmd("leaderboard")} • View weekly focus & task rankings`
+            `${cmd("dashboard")} — View your productivity stats`,
+            `${cmd("leaderboard")} — View weekly rankings`
           ].join("\n"),
           inline: false
         }
