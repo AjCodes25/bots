@@ -100,6 +100,10 @@ export function registerMessageCreateEvent(client: Client) {
           await message.react("♥️").catch(() => null);
         } else if (message.channel.id === "1585665515483828356" || chName.includes("achievements")) {
           await message.react(pickRandom(ACHIEVEMENT_REACTIONS)).catch(() => null);
+        } else if (message.channel.id === "1586031290531193054") {
+          await message.react("🫂").catch(() => null);
+        } else if (message.channel.id === "1586245272986718368") {
+          await message.react("✅").catch(() => null);
         }
       }
     } catch (error) {
