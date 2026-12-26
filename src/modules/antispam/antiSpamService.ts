@@ -85,6 +85,18 @@ const PROMO_INTENT_REGEX =
 const SCAM_OR_SOLICITATION_REGEX =
   /\b(?:free\s+(?:discord\s+)?nitro|steam\s+gift|crypto\s+(?:airdrop|giveaway|signals?)|forex\s+signals?|guaranteed\s+profit|dm\s+me\s+for\s+(?:pricing|services|promo|collab|work|money|link|access)|onlyfans|whatsapp\s+me|telegram\s+me|check\s+out\s+my\s+(?:app|channel|server|product|website)|download\s+my\s+app|join\s+my\s+(?:server|discord|telegram)|search\s+(?:for\s+)?.{1,40}\s+on\s+(?:the\s+)?(?:app\s*store|play\s*store|google\s*play)|available\s+on\s+(?:ios|android|app\s*store|play\s*store)|(?:looking\s+for|need)\s+(?:beta\s+)?testers\s+for\s+my|follow\s+my\s+(?:ig|insta|instagram|tiktok|twitter|x|yt|youtube)|sub\s+to\s+my\s+(?:channel|yt|youtube)|check\s+(?:out\s+)?my\s+(?:profile|about\s*me|status))\b/i;
 
+const BANNED_WORDS_REGEX =
+  /\b(?:porn|pornography|xxx|hentai|nude|nudes|sex|sexual|blowjob|handjob|onlyfans|fetish|incest|rape|molestation|pedophile|child\s+porn|dick\s+pic|racist|racism|racial\s+slur|white\s+supremacy|supremacist|nazi|hitler|fascist|segregation|lynching|genocide|ethnic\s+cleansing|casteist|casteism|homophobic|transphobic|misogyny|sexist|harassment|bullying|slut|whore|bitch|bastard|asshole|motherfucker|fuck|shit|damn|dick|pussy|cunt|phishing|scammer|fake\s+giveaway|free\s+nitro|nitro\s+generator|crypto\s+scam|mass\s+dm|invite\s+spam|antisemitism|antisemitic|islamophobia|islamophobic|xenophobia|xenophobic|ableism|ableist|colorism|white\s+power|religious\s+hatred|ethnic\s+slur|dox|doxxing|swatting|blackmail|extortion|stalking|stalker|grooming|predator|intimidation|threaten|threat|kill\s+yourself|kys|go\s+die|erotic|erotica|sexting|sext|lewd|horny|orgasm|masturbation|masturbate|dildo|vibrator|anal|threesome|orgy|escort)\b/i;
+
+function detectBannedWords(rawContent: string): string | null {
+  const content = normalizeText(rawContent);
+  if (!content) return null;
+  if (BANNED_WORDS_REGEX.test(content)) {
+    return "Prohibited language or NSFW/hate/harassment content";
+  }
+  return null;
+}
+
 function normalizeText(input: string): string {
   // Normalize compatibility Unicode (fullwidth chars, lookalikes), strip zero-width chars,
   // and re-fang common obfuscated URL patterns like hxxps://, example[.]com, discord(dot)gg
@@ -310,6 +322,13 @@ export async function processMessageForSpam(
       DISCORD_INVITE_REGEX.test(normalizedDisplayName))
   ) {
     violationReason = "Posting unauthorized Discord invite links";
+  }
+
+  // 1a. Check Banned Words (NSFW, hate speech, harassment, slurs, scams)
+  if (!violationReason) {
+    violationReason =
+      detectBannedWords(normalizedContent) ??
+      detectBannedWords(normalizedDisplayName);
   }
 
   // 1b. Check Self-Promotion, Scam Solicitations & Unauthorized External Links
@@ -558,7 +577,9 @@ export async function processThreadForSpam(thread: AnyThreadChannel): Promise<bo
     const isNewMember =
       typeof owner.joinedTimestamp === "number" &&
       Date.now() - owner.joinedTimestamp < 24 * 60 * 60 * 1000;
-    reason = detectPromotionOrUnsafeLink(normalizedTitle, isNewMember);
+    reason =
+      detectBannedWords(normalizedTitle) ??
+      detectPromotionOrUnsafeLink(normalizedTitle, isNewMember);
   }
 
   if (!reason) return false;
