@@ -146,35 +146,60 @@ export async function buildWeeklyFocusLeaderboardV2Payload(guildName: string): P
 
 export function initWeeklyLeaderboardScheduler(client: Client): void {
   const targetDay = parseInt(process.env.LEADERBOARD_DAY ?? "6", 10); // 6 = Saturday
-  const targetHour = parseInt(process.env.LEADERBOARD_HOUR ?? "17", 10); // 17 = 5 PM
+  const targetHour = parseInt(process.env.LEADERBOARD_HOUR ?? "17", 10); // 17 = 5 PM IST
   const targetMinute = parseInt(process.env.LEADERBOARD_MINUTE ?? "0", 10);
+  const tz = process.env.BOT_TIMEZONE ?? "Asia/Kolkata";
 
   setInterval(async () => {
-    const now = new Date();
-    const ist = new Date(now.toLocaleString("en-US", { timeZone: process.env.BOT_TIMEZONE ?? "Asia/Kolkata" }));
-    if (
-      ist.getDay() !== targetDay ||
-      ist.getHours() < targetHour ||
-      (ist.getHours() === targetHour && ist.getMinutes() < targetMinute)
-    ) {
-      return;
-    }
+    try {
+      const now = new Date();
+      const ist = new Date(now.toLocaleString("en-US", { timeZone: tz }));
+      if (
+        ist.getDay() !== targetDay ||
+        ist.getHours() < targetHour ||
+        (ist.getHours() === targetHour && ist.getMinutes() < targetMinute)
+      ) {
+        return;
+      }
 
-    const weekKey = ist.toISOString().slice(0, 10);
+      const weekKey = new Intl.DateTimeFormat("en-CA", {
+        timeZone: tz,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(now);
 
-    for (const guild of client.guilds.cache.values()) {
-      if (lastSentWeekByGuild.get(guild.id) === weekKey) continue;
+      for (const guild of client.guilds.cache.values()) {
+        if (lastSentWeekByGuild.get(guild.id) === weekKey) continue;
 
-      const channel = guild.channels.cache.find(
-        c => c.isTextBased() && c.name.toLowerCase().includes("leaderboard")
-      );
-      if (!channel || !channel.isSendable()) continue;
+        // Persistent DB guard: survive all Railway restarts/deploys so it posts at most once per week
+        const alreadySentInDb = await prisma.dailyCheckin
+          .findFirst({
+            where: { userId: guild.id, date: weekKey, type: "WEEKLY_LEADERBOARD_AUTO" }
+          })
+          .catch(() => null);
+        if (alreadySentInDb) {
+          lastSentWeekByGuild.set(guild.id, weekKey);
+          continue;
+        }
 
-      lastSentWeekByGuild.set(guild.id, weekKey);
-      const payload = await buildWeeklyFocusLeaderboardV2Payload(guild.name);
-      await channel.send({ ...payload, flags: MessageFlags.IsComponentsV2 }).catch(console.error);
+        const channel = guild.channels.cache.find(
+          c => c.isTextBased() && c.name.toLowerCase().includes("leaderboard")
+        );
+        if (!channel || !channel.isSendable()) continue;
+
+        lastSentWeekByGuild.set(guild.id, weekKey);
+        await prisma.dailyCheckin
+          .create({ data: { userId: guild.id, date: weekKey, type: "WEEKLY_LEADERBOARD_AUTO" } })
+          .catch(() => null);
+
+        const payload = await buildWeeklyFocusLeaderboardV2Payload(guild.name);
+        await channel.send({ ...payload, flags: MessageFlags.IsComponentsV2 }).catch(console.error);
+      }
+    } catch (err) {
+      console.error("Weekly leaderboard scheduler error:", err);
     }
   }, 30_000);
 
-  console.log(`🏆 Weekly Leaderboard Scheduler initialized (Sat ${String(targetHour).padStart(2, "0")}:${String(targetMinute).padStart(2, "0")} -> #leaderboard).`);
+  console.log(`🏆 Weekly Leaderboard Scheduler initialized (Sat ${String(targetHour).padStart(2, "0")}:${String(targetMinute).padStart(2, "0")} IST -> #leaderboard).`);
 }
