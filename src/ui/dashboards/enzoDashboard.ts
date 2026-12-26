@@ -469,6 +469,8 @@ export async function buildEnzoDashboard(
     );
   }
 
+  let hasRefreshButton = false;
+
   if (activeTimer) {
     row2.addComponents(
       new ButtonBuilder()
@@ -484,6 +486,15 @@ export async function buildEnzoDashboard(
         .setLabel("⏱️ Timer")
         .setStyle(ButtonStyle.Secondary)
     );
+    if (row2.components.length < 5) {
+      row2.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`btn:enzo:board_refresh:${userId}`)
+          .setLabel("🔄 Refresh")
+          .setStyle(ButtonStyle.Secondary)
+      );
+      hasRefreshButton = true;
+    }
   } else if (studySession) {
     row2.addComponents(
       new ButtonBuilder()
@@ -502,6 +513,7 @@ export async function buildEnzoDashboard(
           .setLabel("🔄 Refresh")
           .setStyle(ButtonStyle.Secondary)
       );
+      hasRefreshButton = true;
     }
   } else {
     if (pendingTasks.length > 0) {
@@ -522,12 +534,13 @@ export async function buildEnzoDashboard(
         .setLabel("🔄 Refresh")
         .setStyle(ButtonStyle.Secondary)
     );
+    hasRefreshButton = true;
   }
 
   actionRows.push(row2);
 
-  // If activeTimer filled all 5 slots of row2, keep 🔄 Refresh accessible on a new row (within Discord's 5-row cap)
-  if ((activeTimer || (studySession && row2.components.length >= 5)) && actionRows.length < 5) {
+  // If row2 filled all 5 slots without Refresh, add Refresh on a new row (within Discord's 5-row cap)
+  if (!hasRefreshButton && actionRows.length < 5) {
     const refreshRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId(`btn:enzo:board_refresh:${userId}`)
