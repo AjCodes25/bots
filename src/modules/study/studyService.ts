@@ -5,12 +5,15 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  Events,
   type Client
 } from "discord.js";
 import { THEME } from "../../utils/theme.js";
 import { prisma } from "../../database/prisma.js";
 
 export interface StudySession {
+  dbSessionId?: number;
+  dbCreatePromise?: Promise<number | null>;
   userId: string;
   channelId: string;
   sessionType: "POMODORO" | "DEEP_STUDY" | "SHORT_BREAK" | "LONG_BREAK" | "CUSTOM";
@@ -27,7 +30,44 @@ export interface StudySession {
 export const activeStudySessions = new Map<string, StudySession>();
 export const pendingTimerCompletions = new Map<string, ReturnType<typeof buildTimerCompletionPayload>>();
 
-function recordStudyTimerSession(params: {
+async function createRunningStudyDbSession(params: {
+  userId: string;
+  channelId: string;
+  sessionType: StudySession["sessionType"];
+  label: string;
+  startedAt: Date;
+  targetDurationMinutes: number;
+  taskId?: number | null;
+}): Promise<number | null> {
+  try {
+    await prisma.userProfile.upsert({
+      where: { userId: params.userId },
+      create: { userId: params.userId },
+      update: {}
+    });
+    const row = await prisma.timerSession.create({
+      data: {
+        userId: params.userId,
+        channelId: params.channelId || null,
+        taskId: params.taskId ?? null,
+        sessionType: params.sessionType,
+        label: params.label,
+        targetDurationSeconds: params.targetDurationMinutes * 60,
+        accumulatedSeconds: 0,
+        status: "RUNNING",
+        startedAt: params.startedAt,
+        lastResumedAt: params.startedAt
+      }
+    });
+    return row.id;
+  } catch (err) {
+    console.error("Failed to persist study timer session:", err);
+    return null;
+  }
+}
+
+async function finalizeStudyDbSession(params: {
+  session?: StudySession;
   userId: string;
   sessionType: StudySession["sessionType"];
   label: string;
@@ -35,26 +75,61 @@ function recordStudyTimerSession(params: {
   elapsedSeconds: number;
   targetDurationMinutes: number;
   taskId?: number | null;
-}): void {
-  const isBreak = params.sessionType === "SHORT_BREAK" || params.sessionType === "LONG_BREAK";
-  if (isBreak || params.elapsedSeconds <= 0) return;
+  status: "COMPLETED" | "CANCELLED";
+}): Promise<void> {
+  try {
+    let dbId = params.session?.dbSessionId;
+    if (!dbId && params.session?.dbCreatePromise) {
+      dbId = (await params.session.dbCreatePromise) ?? undefined;
+    }
 
-  prisma.timerSession
-    .create({
-      data: {
+    if (dbId) {
+      await prisma.timerSession.update({
+        where: { id: dbId },
+        data: {
+          status: params.status,
+          accumulatedSeconds: params.elapsedSeconds,
+          endedAt: new Date()
+        }
+      });
+      return;
+    }
+
+    const updated = await prisma.timerSession.updateMany({
+      where: {
         userId: params.userId,
-        taskId: params.taskId ?? null,
-        sessionType: params.sessionType,
-        label: params.label,
-        targetDurationSeconds: params.targetDurationMinutes * 60,
+        sessionType: { not: "TASK_TIMER" },
+        status: "RUNNING"
+      },
+      data: {
+        status: params.status,
         accumulatedSeconds: params.elapsedSeconds,
-        status: "COMPLETED",
-        startedAt: params.startedAt,
-        lastResumedAt: params.startedAt,
         endedAt: new Date()
       }
-    })
-    .catch(console.error);
+    });
+
+    if (updated.count === 0 && params.status === "COMPLETED" && params.elapsedSeconds > 0) {
+      const isBreak = params.sessionType === "SHORT_BREAK" || params.sessionType === "LONG_BREAK";
+      if (!isBreak) {
+        await prisma.timerSession.create({
+          data: {
+            userId: params.userId,
+            taskId: params.taskId ?? null,
+            sessionType: params.sessionType,
+            label: params.label,
+            targetDurationSeconds: params.targetDurationMinutes * 60,
+            accumulatedSeconds: params.elapsedSeconds,
+            status: "COMPLETED",
+            startedAt: params.startedAt,
+            lastResumedAt: params.startedAt,
+            endedAt: new Date()
+          }
+        });
+      }
+    }
+  } catch (err) {
+    console.error("Failed to finalize study timer session:", err);
+  }
 }
 
 export function cancelStudySession(userId: string, recordElapsed: boolean = false): boolean {
@@ -64,21 +139,24 @@ export function cancelStudySession(userId: string, recordElapsed: boolean = fals
   clearTimeout(existing.timeoutHandle);
   activeStudySessions.delete(userId);
 
+  const isBreak = existing.sessionType === "SHORT_BREAK" || existing.sessionType === "LONG_BREAK";
+  const elapsedSeconds = Math.max(0, Math.floor((Date.now() - existing.startedAt.getTime()) / 1000));
+  const elapsedMinutes = Math.floor(elapsedSeconds / 60);
+  const shouldComplete = Boolean(recordElapsed && !isBreak && elapsedSeconds > 0);
+
+  void finalizeStudyDbSession({
+    session: existing,
+    userId,
+    sessionType: existing.sessionType,
+    label: existing.label,
+    startedAt: existing.startedAt,
+    elapsedSeconds,
+    targetDurationMinutes: existing.durationMinutes,
+    taskId: existing.taskId,
+    status: shouldComplete ? "COMPLETED" : "CANCELLED"
+  });
+
   if (recordElapsed) {
-    const isBreak = existing.sessionType === "SHORT_BREAK" || existing.sessionType === "LONG_BREAK";
-    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - existing.startedAt.getTime()) / 1000));
-    const elapsedMinutes = Math.floor(elapsedSeconds / 60);
-    if (!isBreak && elapsedSeconds > 0) {
-      recordStudyTimerSession({
-        userId,
-        sessionType: existing.sessionType,
-        label: existing.label,
-        startedAt: existing.startedAt,
-        elapsedSeconds,
-        targetDurationMinutes: existing.durationMinutes,
-        taskId: existing.taskId
-      });
-    }
     if (!isBreak && elapsedMinutes > 0) {
       prisma.userProfile.upsert({
         where: { userId },
@@ -341,22 +419,22 @@ export function scheduleStudyCheckpoint(_session: StudySession): void {
   // Timers run continuously without mid-session checkpoint interruptions.
 }
 
-export function startStudySession(params: {
+function scheduleStudySessionRuntime(params: {
   client: Client;
   userId: string;
   channelId: string;
-  sessionType: "POMODORO" | "DEEP_STUDY" | "SHORT_BREAK" | "LONG_BREAK" | "CUSTOM";
+  sessionType: StudySession["sessionType"];
   label: string;
   durationMinutes: number;
   autoBreakMinutes?: number;
   taskId?: number | null;
+  startedAt: Date;
+  endsAt: Date;
+  dbSessionId?: number;
+  dbCreatePromise?: Promise<number | null>;
   ephemeralFollowUp?: (options: any) => Promise<any>;
-}): { endsAt: Date } {
-  cancelStudySession(params.userId, true);
-
-  const now = Date.now();
-  const durationMs = params.durationMinutes * 60 * 1000;
-  const endsAt = new Date(now + durationMs);
+}): void {
+  const remainingMs = Math.max(1000, params.endsAt.getTime() - Date.now());
   let completed = false;
 
   const fireCompletion = async () => {
@@ -369,17 +447,19 @@ export function startStudySession(params: {
 
     let currentStreak = 1;
     const isBreak = params.sessionType === "SHORT_BREAK" || params.sessionType === "LONG_BREAK";
-    if (!isBreak && params.durationMinutes > 0) {
-      recordStudyTimerSession({
-        userId: params.userId,
-        sessionType: params.sessionType,
-        label: params.label,
-        startedAt: new Date(now),
-        elapsedSeconds: params.durationMinutes * 60,
-        targetDurationMinutes: params.durationMinutes,
-        taskId: params.taskId
-      });
+    await finalizeStudyDbSession({
+      session: current ?? session,
+      userId: params.userId,
+      sessionType: params.sessionType,
+      label: params.label,
+      startedAt: params.startedAt,
+      elapsedSeconds: isBreak ? 0 : params.durationMinutes * 60,
+      targetDurationMinutes: params.durationMinutes,
+      taskId: params.taskId,
+      status: "COMPLETED"
+    });
 
+    if (!isBreak && params.durationMinutes > 0) {
       const updatedProfile = await prisma.userProfile.upsert({
         where: { userId: params.userId },
         create: {
@@ -430,7 +510,7 @@ export function startStudySession(params: {
 
   const timeoutHandle = setTimeout(() => {
     void fireCompletion();
-  }, durationMs);
+  }, remainingMs);
 
   // Guard against setTimeout drift on long timers
   const driftGuard = setInterval(() => {
@@ -438,12 +518,14 @@ export function startStudySession(params: {
       clearInterval(driftGuard);
       return;
     }
-    if (Date.now() >= endsAt.getTime()) {
+    if (Date.now() >= params.endsAt.getTime()) {
       void fireCompletion();
     }
   }, 5000);
 
   const session: StudySession = {
+    dbSessionId: params.dbSessionId,
+    dbCreatePromise: params.dbCreatePromise,
     userId: params.userId,
     channelId: params.channelId,
     sessionType: params.sessionType,
@@ -451,14 +533,141 @@ export function startStudySession(params: {
     durationMinutes: params.durationMinutes,
     autoBreakMinutes: params.autoBreakMinutes,
     taskId: params.taskId,
-    startedAt: new Date(now),
-    endsAt,
+    startedAt: params.startedAt,
+    endsAt: params.endsAt,
     timeoutHandle,
     ephemeralFollowUp: params.ephemeralFollowUp
   };
 
+  if (params.dbCreatePromise) {
+    void params.dbCreatePromise.then(id => {
+      if (id) session.dbSessionId = id;
+    });
+  }
+
   activeStudySessions.set(params.userId, session);
+}
+
+export function startStudySession(params: {
+  client: Client;
+  userId: string;
+  channelId: string;
+  sessionType: "POMODORO" | "DEEP_STUDY" | "SHORT_BREAK" | "LONG_BREAK" | "CUSTOM";
+  label: string;
+  durationMinutes: number;
+  autoBreakMinutes?: number;
+  taskId?: number | null;
+  ephemeralFollowUp?: (options: any) => Promise<any>;
+}): { endsAt: Date } {
+  cancelStudySession(params.userId, true);
+
+  const now = Date.now();
+  const startedAt = new Date(now);
+  const durationMs = params.durationMinutes * 60 * 1000;
+  const endsAt = new Date(now + durationMs);
+
+  const dbCreatePromise = createRunningStudyDbSession({
+    userId: params.userId,
+    channelId: params.channelId,
+    sessionType: params.sessionType,
+    label: params.label,
+    startedAt,
+    targetDurationMinutes: params.durationMinutes,
+    taskId: params.taskId
+  });
+
+  scheduleStudySessionRuntime({
+    client: params.client,
+    userId: params.userId,
+    channelId: params.channelId,
+    sessionType: params.sessionType,
+    label: params.label,
+    durationMinutes: params.durationMinutes,
+    autoBreakMinutes: params.autoBreakMinutes,
+    taskId: params.taskId,
+    startedAt,
+    endsAt,
+    dbCreatePromise,
+    ephemeralFollowUp: params.ephemeralFollowUp
+  });
 
   return { endsAt };
+}
+
+function inferAutoBreakMinutes(sessionType: string, durationMinutes: number): number | undefined {
+  if (sessionType === "POMODORO") {
+    if (durationMinutes === 25) return 5;
+    if (durationMinutes === 15) return 3;
+  } else if (sessionType === "DEEP_STUDY") {
+    if (durationMinutes === 50) return 10;
+    if (durationMinutes === 90) return 30;
+  }
+  return undefined;
+}
+
+/**
+ * Restores any RUNNING study/Pomodoro/break timers from the database after a bot restart/deploy.
+ */
+export async function initStudySessionScheduler(client: Client): Promise<void> {
+  const runRecovery = async () => {
+    try {
+      const running = await prisma.timerSession.findMany({
+        where: {
+          status: "RUNNING",
+          sessionType: { not: "TASK_TIMER" }
+        },
+        orderBy: { startedAt: "desc" }
+      });
+
+      const seenUsers = new Set<string>();
+      let restoredCount = 0;
+
+      for (const row of running) {
+        if (seenUsers.has(row.userId)) {
+          // Clean up any stale duplicate RUNNING rows
+          await prisma.timerSession.update({
+            where: { id: row.id },
+            data: { status: "CANCELLED", endedAt: new Date() }
+          }).catch(() => null);
+          continue;
+        }
+        seenUsers.add(row.userId);
+
+        const durationMinutes = Math.max(1, Math.round((row.targetDurationSeconds ?? 1500) / 60));
+        const endsAt = new Date(row.startedAt.getTime() + durationMinutes * 60 * 1000);
+        const sessionType = row.sessionType as StudySession["sessionType"];
+        const autoBreakMinutes = inferAutoBreakMinutes(sessionType, durationMinutes);
+
+        scheduleStudySessionRuntime({
+          client,
+          userId: row.userId,
+          channelId: row.channelId ?? "",
+          sessionType,
+          label: row.label,
+          durationMinutes,
+          autoBreakMinutes,
+          taskId: row.taskId,
+          startedAt: row.startedAt,
+          endsAt,
+          dbSessionId: row.id
+        });
+        restoredCount++;
+      }
+
+      if (restoredCount > 0) {
+        console.log(`🍅 Rescheduled ${restoredCount} running /timer focus/break session(s).`);
+      }
+    } catch (err) {
+      console.error("Failed to recover running /timer sessions:", err);
+    }
+  };
+
+  if (client.isReady()) {
+    await runRecovery();
+  } else {
+    client.once(Events.ClientReady, () => {
+      void runRecovery();
+    });
+  }
 }
 

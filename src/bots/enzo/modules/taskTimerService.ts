@@ -122,7 +122,7 @@ export async function initTaskTimerScheduler(client: Client): Promise<void> {
   const runRecovery = async () => {
     try {
       const runningSessions = await prisma.timerSession.findMany({
-        where: { status: "RUNNING" },
+        where: { status: "RUNNING", sessionType: "TASK_TIMER" },
         include: { task: true }
       });
 
@@ -194,6 +194,7 @@ export async function getActiveUserTimer(userId: string): Promise<(TimerSession 
   return await prisma.timerSession.findFirst({
     where: {
       userId,
+      sessionType: "TASK_TIMER",
       status: "RUNNING"
     },
     include: {
@@ -209,6 +210,7 @@ export async function getActiveOrPausedUserTimer(userId: string): Promise<(Timer
   return await prisma.timerSession.findFirst({
     where: {
       userId,
+      sessionType: "TASK_TIMER",
       status: { in: ["RUNNING", "PAUSED"] }
     },
     include: {

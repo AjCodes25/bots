@@ -14,6 +14,7 @@ import { initNightCheckinScheduler } from "./modules/checkins/nightCheckinSchedu
 import { initDailyTodosScheduler } from "./ui/dashboards/enzoDashboard.js";
 import { initWeeklyLeaderboardScheduler } from "./modules/community/weeklyLeaderboardScheduler.js";
 import { initTaskTimerScheduler } from "./bots/enzo/modules/taskTimerService.js";
+import { initStudySessionScheduler } from "./modules/study/studyService.js";
 import { checkDailyBirthdays } from "./bots/ivy/modules/birthdayService.js";
 import { initIvyIcebreakerScheduler } from "./bots/ivy/modules/chatAndIcebreakerService.js";
 import { initIvyBumpReminderScheduler } from "./bots/ivy/modules/bumpReminderService.js";
@@ -108,6 +109,7 @@ async function startBot() {
         initDailyTodosScheduler(enzoClient);
         initWeeklyLeaderboardScheduler(enzoClient);
         void initTaskTimerScheduler(enzoClient);
+        void initStudySessionScheduler(enzoClient);
       } catch (err: any) {
         console.error(`❌ Bot 01 (Enzo) Failed to login: ${err.message}. Please check ENZO_TOKEN in .env!`);
       }
