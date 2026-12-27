@@ -48,26 +48,201 @@ export function formatCategory(category: string): string {
  * - relative offsets: "30m", "2h", "1d", "3d", "1w"
  * - ISO/date formats: "2026-12-01 18:00"
  */
-export function parseDeadlineInput(input: string): Date | null {
-  const trimmed = input.trim();
+function getTimeZoneOffsetMs(date: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
+  const map: Record<string, number> = {};
+  for (const p of parts) {
+    if (p.type !== "literal") map[p.type] = parseInt(p.value, 10);
+  }
+  const asUtc = Date.UTC(map.year!, map.month! - 1, map.day!, map.hour!, map.minute!, map.second!);
+  return asUtc - date.getTime();
+}
 
-  // Check simple relative units like 2h, 30m, 1d
-  const relativeMatch = trimmed.match(/^(\d+)\s*(m|h|d|w)$/i);
+export function zonedWallTimeToUtc(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timeZone = "Asia/Kolkata"
+): Date {
+  const utcGuess = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+  const offset1 = getTimeZoneOffsetMs(new Date(utcGuess), timeZone);
+  const adjusted = utcGuess - offset1;
+  const offset2 = getTimeZoneOffsetMs(new Date(adjusted), timeZone);
+  return new Date(utcGuess - offset2);
+}
+
+function getLocalDateParts(date: Date, timeZone = "Asia/Kolkata"): {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  weekday: number;
+} {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
+  const map: Record<string, number> = {};
+  for (const p of parts) {
+    if (p.type !== "literal") map[p.type] = parseInt(p.value, 10);
+  }
+  const weekday = new Date(Date.UTC(map.year!, map.month! - 1, map.day!)).getUTCDay();
+  return {
+    year: map.year!,
+    month: map.month!,
+    day: map.day!,
+    hour: map.hour!,
+    minute: map.minute!,
+    weekday
+  };
+}
+
+export function formatDeadlineForInput(date: Date, timeZone = "Asia/Kolkata"): string {
+  const p = getLocalDateParts(date, timeZone);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}`;
+}
+
+function addLocalDays(
+  base: { year: number; month: number; day: number },
+  days: number
+): { year: number; month: number; day: number } {
+  const d = new Date(Date.UTC(base.year, base.month - 1, base.day + days));
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+}
+
+/**
+ * Parses a deadline string like "today 6pm", "tomorrow", "2d", "Friday", "2026-12-28", or "28/12/2026"
+ * in the user's local timezone (defaults to 23:59 when no time is specified).
+ */
+export function parseDeadlineInput(input: string, timeZone = "Asia/Kolkata"): Date | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  const lower = trimmed.toLowerCase();
+
+  // Check simple relative units like 2h, 30m, 1d, 2w or "in 2 days"
+  const relativeMatch = lower.match(/^(?:in\s+)?(\d+)\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|wk|wks|week|weeks)$/i);
   if (relativeMatch) {
     const val = parseInt(relativeMatch[1]!, 10);
-    const unit = relativeMatch[2]!.toLowerCase();
-    const now = Date.now();
-    let ms = 0;
-    if (unit === "m") ms = val * 60 * 1000;
-    if (unit === "h") ms = val * 60 * 60 * 1000;
-    if (unit === "d") ms = val * 24 * 60 * 60 * 1000;
-    if (unit === "w") ms = val * 7 * 24 * 60 * 60 * 1000;
-    return new Date(now + ms);
+    const unit = relativeMatch[2]![0]!.toLowerCase();
+    if (unit === "m") return new Date(Date.now() + val * 60 * 1000);
+    if (unit === "h") return new Date(Date.now() + val * 60 * 60 * 1000);
+    const days = unit === "w" ? val * 7 : val;
+    const nowLocal = getLocalDateParts(new Date(), timeZone);
+    const target = addLocalDays(nowLocal, days);
+    return zonedWallTimeToUtc(target.year, target.month, target.day, 23, 59, timeZone);
   }
 
-  // Check direct date string
+  // Extract optional trailing/embedded time like "6pm", "6:30 pm", "18:00"
+  let hour = 23;
+  let minute = 59;
+  let hasExplicitTime = false;
+  let datePart = lower;
+
+  const time12Match = datePart.match(/(?:\s+|^)(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/);
+  const time24Match = !time12Match ? datePart.match(/(?:\s+|t)(\d{1,2}):(\d{2})(?::\d{2})?\b/) : null;
+
+  if (time12Match) {
+    let h = parseInt(time12Match[1]!, 10);
+    const m = time12Match[2] ? parseInt(time12Match[2], 10) : 0;
+    const mer = time12Match[3]!;
+    if (h >= 1 && h <= 12 && m >= 0 && m <= 59) {
+      if (mer === "pm" && h !== 12) h += 12;
+      if (mer === "am" && h === 12) h = 0;
+      hour = h;
+      minute = m;
+      hasExplicitTime = true;
+      datePart = (datePart.slice(0, time12Match.index!) + " " + datePart.slice(time12Match.index! + time12Match[0].length)).trim();
+    }
+  } else if (time24Match) {
+    const h = parseInt(time24Match[1]!, 10);
+    const m = parseInt(time24Match[2]!, 10);
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      hour = h;
+      minute = m;
+      hasExplicitTime = true;
+      datePart = (datePart.slice(0, time24Match.index!) + " " + datePart.slice(time24Match.index! + time24Match[0].length)).trim();
+    }
+  }
+
+  const nowLocal = getLocalDateParts(new Date(), timeZone);
+
+  if (datePart === "today" || datePart === "tonight") {
+    return zonedWallTimeToUtc(nowLocal.year, nowLocal.month, nowLocal.day, hour, minute, timeZone);
+  }
+  if (datePart === "tomorrow" || datePart === "tmrw" || datePart === "tmr") {
+    const target = addLocalDays(nowLocal, 1);
+    return zonedWallTimeToUtc(target.year, target.month, target.day, hour, minute, timeZone);
+  }
+  if (datePart === "day after tomorrow") {
+    const target = addLocalDays(nowLocal, 2);
+    return zonedWallTimeToUtc(target.year, target.month, target.day, hour, minute, timeZone);
+  }
+
+  // Weekday names: "monday", "mon", ..., "sunday", "sun"
+  const weekdays: Record<string, number> = {
+    sun: 0, sunday: 0,
+    mon: 1, monday: 1,
+    tue: 2, tues: 2, tuesday: 2,
+    wed: 3, wednesday: 3,
+    thu: 4, thur: 4, thurs: 4, thursday: 4,
+    fri: 5, friday: 5,
+    sat: 6, saturday: 6
+  };
+  if (datePart in weekdays) {
+    const targetDay = weekdays[datePart]!;
+    let diff = (targetDay - nowLocal.weekday + 7) % 7;
+    if (diff === 0) diff = 7;
+    const target = addLocalDays(nowLocal, diff);
+    return zonedWallTimeToUtc(target.year, target.month, target.day, hour, minute, timeZone);
+  }
+
+  // YYYY-MM-DD
+  const isoMatch = datePart.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    const y = parseInt(isoMatch[1]!, 10);
+    const m = parseInt(isoMatch[2]!, 10);
+    const d = parseInt(isoMatch[3]!, 10);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return zonedWallTimeToUtc(y, m, d, hour, minute, timeZone);
+    }
+  }
+
+  // DD-MM-YYYY or DD/MM/YYYY
+  const dmyMatch = datePart.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmyMatch) {
+    const d = parseInt(dmyMatch[1]!, 10);
+    const m = parseInt(dmyMatch[2]!, 10);
+    const y = parseInt(dmyMatch[3]!, 10);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return zonedWallTimeToUtc(y, m, d, hour, minute, timeZone);
+    }
+  }
+
+  // Fallback for strings like "Dec 28" or "Dec 28, 2026"
   const parsed = new Date(trimmed);
   if (!isNaN(parsed.getTime())) {
+    if (!hasExplicitTime) {
+      return zonedWallTimeToUtc(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate(), 23, 59, timeZone);
+    }
     return parsed;
   }
 

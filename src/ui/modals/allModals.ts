@@ -6,6 +6,7 @@ import {
   type ModalActionRowComponentBuilder
 } from "discord.js";
 import type { Task } from "../../generated/prisma/client.js";
+import { formatDeadlineForInput } from "../../modules/tasks/taskService.js";
 
 // ==========================================
 // 1. ENZO (PRODUCTIVITY & FOCUS) MODALS
@@ -151,7 +152,7 @@ export function createDraftTaskEditModal(
   return modal;
 }
 
-export function createTaskEditModal(task: Task): ModalBuilder {
+export function createTaskEditModal(task: Task, timeZone: string = "Asia/Kolkata"): ModalBuilder {
   const modal = new ModalBuilder()
     .setCustomId(`modal:enzo:task_edit:${task.id}`)
     .setTitle(`✏️ Edit Task #${task.id}`);
@@ -174,7 +175,7 @@ export function createTaskEditModal(task: Task): ModalBuilder {
     .setMaxLength(20);
 
   const deadlineStr = task.deadline
-    ? new Date(task.deadline).toISOString().slice(0, 16).replace("T", " ")
+    ? formatDeadlineForInput(new Date(task.deadline), timeZone)
     : "";
 
   const deadlineInput = new TextInputBuilder()

@@ -560,7 +560,9 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       await interaction.reply({ content: `⚠️ Task #${taskId} was not found.`, ephemeral: true });
       return true;
     }
-    await interaction.showModal(createTaskEditModal(task));
+    const profile = await getUserProfile(userId);
+    const tz = profile.timezone || "Asia/Kolkata";
+    await interaction.showModal(createTaskEditModal(task, tz));
     return true;
   }
 

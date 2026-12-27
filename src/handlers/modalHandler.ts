@@ -16,7 +16,7 @@ import {
   formatPriority
 } from "../modules/tasks/taskService.js";
 import { saveNightCheckin } from "../modules/checkins/checkinService.js";
-import { recordDailyTaskActivity } from "../modules/users/userService.js";
+import { recordDailyTaskActivity, getUserProfile } from "../modules/users/userService.js";
 import { updateGuildSettings, getGuildSettings } from "../services/guildService.js";
 import { setMemberBirthday } from "../bots/ivy/modules/birthdayService.js";
 import { publishOrUpdateInstruction } from "../bots/ivy/modules/instructionService.js";
@@ -149,9 +149,11 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     }
 
     const raw = interaction.fields.getTextInputValue("custom_date").trim();
-    const parsedDate = parseDeadlineInput(raw);
+    const profile = await getUserProfile(userId);
+    const tz = profile.timezone || "Asia/Kolkata";
+    const parsedDate = parseDeadlineInput(raw, tz);
     if (!parsedDate) {
-      await interaction.reply({ content: "⚠️ Could not parse that date. Try `2026-12-15` or `5d`.", ephemeral: true });
+      await interaction.reply({ content: "⚠️ Could not parse that date. Try `tomorrow`, `2d`, or `2026-12-28`.", ephemeral: true });
       return true;
     }
     task.deadline = parsedDate;
@@ -212,9 +214,19 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       : undefined;
 
     let deadline: Date | null = null;
-    if (deadlineStr && deadlineStr.trim()) {
-      const parsed = parseDeadlineInput(deadlineStr);
-      if (parsed) deadline = parsed;
+    const trimmedDeadline = deadlineStr.trim();
+    if (trimmedDeadline && !["none", "clear", "-"].includes(trimmedDeadline.toLowerCase())) {
+      const profile = await getUserProfile(userId);
+      const tz = profile.timezone || "Asia/Kolkata";
+      const parsed = parseDeadlineInput(trimmedDeadline, tz);
+      if (!parsed) {
+        await interaction.reply({
+          content: `⚠️ Could not understand deadline \`${trimmedDeadline}\`. Try \`today 6pm\`, \`tomorrow\`, \`2d\`, \`2026-12-28\`, or leave blank to clear.`,
+          ephemeral: true
+        });
+        return true;
+      }
+      deadline = parsed;
     }
 
     let estimatedMinutes: number | null = null;
