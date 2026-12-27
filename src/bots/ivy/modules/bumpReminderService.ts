@@ -1,5 +1,6 @@
 import { ChannelType, EmbedBuilder, type Client, type Message, type TextChannel } from "discord.js";
 
+const BUMP_CHANNEL_ID = "1584564458317938738";
 const DISBOARD_BOT_ID = "302050872383242240";
 const AI_BOT_ID = "1490632864729927800";
 
@@ -36,11 +37,7 @@ const TARGETS: Record<BumpTarget, BumpTargetConfig> = {
 const activeTimers = new Map<string, NodeJS.Timeout>();
 
 function isListedSitesChannel(channel: Message["channel"]): boolean {
-  return (
-    "name" in channel &&
-    typeof channel.name === "string" &&
-    channel.name.toLowerCase().includes("listed-sites")
-  );
+  return channel.id === BUMP_CHANNEL_ID;
 }
 
 function detectBumpTarget(message: Message): BumpTargetConfig | null {
@@ -127,7 +124,7 @@ export async function initIvyBumpReminderScheduler(client: Client): Promise<void
       const channels = await guild.channels.fetch();
       for (const ch of channels.values()) {
         if (!ch || ch.type !== ChannelType.GuildText) continue;
-        if (!ch.name.toLowerCase().includes("listed-sites")) continue;
+        if (!isListedSitesChannel(ch)) continue;
 
         const messages = await ch.messages.fetch({ limit: 30 }).catch(() => null);
         if (!messages) continue;
