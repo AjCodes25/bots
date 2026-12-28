@@ -256,12 +256,12 @@ export function parseDurationInput(input: string): number | null {
   const trimmed = input.trim();
   if (!trimmed) return null;
 
-  const hoursMatch = trimmed.match(/(\d+)\s*h(?:r|rs|our|ours)?/i);
+  const hoursMatch = trimmed.match(/(\d+(?:\.\d+)?)\s*h(?:r|rs|our|ours)?/i);
   const minsMatch = trimmed.match(/(\d+)\s*m(?:in|ins|inute|inutes)?/i);
   if (hoursMatch || minsMatch) {
-    const hours = hoursMatch ? parseInt(hoursMatch[1]!, 10) : 0;
+    const hours = hoursMatch ? parseFloat(hoursMatch[1]!) : 0;
     const mins = minsMatch ? parseInt(minsMatch[1]!, 10) : 0;
-    const total = hours * 60 + mins;
+    const total = Math.round(hours * 60) + mins;
     return total > 0 ? total : null;
   }
 

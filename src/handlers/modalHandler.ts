@@ -231,13 +231,8 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     }
 
     let estimatedMinutes: number | null = null;
-    if (durationStr) {
-      const match = durationStr.match(/(\d+)\s*(m|h)?/i);
-      if (match) {
-        const val = parseInt(match[1]!, 10);
-        const unit = match[2]?.toLowerCase();
-        estimatedMinutes = unit === "h" ? val * 60 : val;
-      }
+    if (durationStr.trim()) {
+      estimatedMinutes = parseDurationInput(durationStr);
     }
 
     const updated = await editTask(taskId, userId, {
@@ -336,9 +331,11 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     const breakStr = interaction.fields.getTextInputValue("pomo_break");
     const tag = interaction.fields.getTextInputValue("pomo_tag") || "Custom Focus";
 
-    const workMinutes = Math.max(1, Math.min(180, parseInt(workStr, 10) || 25));
-    const parsedBreak = parseInt(breakStr.trim(), 10);
-    const breakMinutes = !isNaN(parsedBreak) && parsedBreak > 0 ? Math.min(60, parsedBreak) : 0;
+    const parsedWork = parseDurationInput(workStr);
+    const workMinutes = Math.max(1, Math.min(480, parsedWork ?? 25));
+    const trimmedBreak = breakStr.trim();
+    const parsedBreak = trimmedBreak === "0" ? 0 : parseDurationInput(trimmedBreak);
+    const breakMinutes = parsedBreak && parsedBreak > 0 ? Math.min(120, parsedBreak) : 0;
 
     await stopTaskTimer(userId, interaction.client);
     const { endsAt } = startStudySession({
@@ -454,7 +451,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
   // 3c. Enzo: Timer Extension Modal
   if (customId === "modal:enzo:timer_extend") {
     const minsStr = interaction.fields.getTextInputValue("extend_minutes");
-    const mins = Math.max(1, Math.min(180, parseInt(minsStr, 10) || 15));
+    const mins = Math.max(1, Math.min(480, parseDurationInput(minsStr) ?? 15));
 
     await stopTaskTimer(userId, interaction.client);
     startStudySession({

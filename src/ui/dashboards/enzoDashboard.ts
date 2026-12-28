@@ -413,7 +413,7 @@ export async function buildEnzoDashboard(
       `⏱️ **${taskTitle}** • ${isRunning ? "🟢 Running" : "🟡 Paused"}\n` +
       (isRunning
         ? (remainingSeconds > 0
-          ? `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>) • Recorded \`${formatDuration(totalRecordedSeconds)}\`\n`
+          ? `⏳ \`${formatDuration(remainingSeconds)}\` left (ends <t:${endsUnix}:t>) • Recorded \`${formatDuration(totalRecordedSeconds)}\`\n`
           : `🔥 Overtime • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`)
         : `⏸️ Paused • Recorded \`${formatDuration(totalRecordedSeconds)}\` / \`${estMinutes}m\`\n`) +
       `${progressBar}`
@@ -422,11 +422,12 @@ export async function buildEnzoDashboard(
     const totalSeconds = studySession.durationMinutes * 60;
     const elapsedSeconds = Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000));
     const endsUnix = Math.floor(studySession.endsAt.getTime() / 1000);
+    const remainingSec = Math.max(0, endsUnix - Math.floor(Date.now() / 1000));
     const progressBar = renderProgressBar(elapsedSeconds, totalSeconds);
 
     sections.push(
       `🍅 **${studySession.label}** • 🟢 Running\n` +
-      `⏳ Ends <t:${endsUnix}:R> (<t:${endsUnix}:t>)\n` +
+      `⏳ \`${formatDuration(remainingSec)}\` left (ends <t:${endsUnix}:t>)\n` +
       `${progressBar}`
     );
   }
@@ -1118,13 +1119,14 @@ export async function buildLiveClockCard(
 
     const isBreakSession =
       studySession.sessionType === "SHORT_BREAK" || studySession.sessionType === "LONG_BREAK";
+    const remainingSec = Math.max(0, endsUnix - Math.floor(Date.now() / 1000));
     const embed = new EmbedBuilder()
       .setColor(isBreakSession ? THEME.PRIMARY : COZY_PURPLE)
       .setAuthor({ name: isBreakSession ? `${username}'s Break Timer` : `${username}'s Focus Timer` })
       .setTitle(isBreakSession ? `☕ ${studySession.label}` : `🍅 ${studySession.label}`)
       .setDescription(
         `${isBreakSession ? "☕ **Status:** On Break" : "🟢 **Status:** Running"} (\`${studySession.durationMinutes}m\`)\n` +
-        `⏳ **Remaining:** <t:${endsUnix}:R> (ends <t:${endsUnix}:t>)\n` +
+        `⏳ **Remaining:** \`${formatDuration(remainingSec)}\` (ends <t:${endsUnix}:t>)\n` +
         `⏱️ **Elapsed:** \`${formatDuration(elapsedSeconds)}\`\n\n` +
         `${progressBar}`
       )
@@ -1164,7 +1166,7 @@ export async function buildLiveClockCard(
   const statusLine = isRunning
     ? isOvertime
       ? `🔥 **Overtime:** \`+${formatDuration(elapsedSeconds - targetSeconds)}\` *(running until you pause/stop)*\n\n`
-      : `⏳ **Ends:** <t:${endsUnix}:R> at <t:${endsUnix}:t>\n\n`
+      : `⏳ **Remaining:** \`${formatDuration(remainingSeconds)}\` (ends <t:${endsUnix}:t>)\n\n`
     : "\n";
 
   const priorLoggedSec = timer.task?.actualDurationSeconds ?? 0;

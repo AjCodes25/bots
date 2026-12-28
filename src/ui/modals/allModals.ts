@@ -241,12 +241,12 @@ export function createTimerExtendModal(): ModalBuilder {
 
   const minutesInput = new TextInputBuilder()
     .setCustomId("extend_minutes")
-    .setLabel("Minutes to Add (e.g. 5, 10, 15, 30)")
+    .setLabel("Duration to Add (e.g. 15m, 1h, 1h 30m)")
     .setStyle(TextInputStyle.Short)
-    .setPlaceholder("e.g. 15")
-    .setValue("15")
+    .setPlaceholder("e.g. 15m, 1h, 1.5h")
+    .setValue("15m")
     .setRequired(true)
-    .setMaxLength(3);
+    .setMaxLength(15);
 
   modal.addComponents(
     new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(minutesInput)
@@ -262,19 +262,19 @@ export function createCustomPomodoroModal(): ModalBuilder {
 
   const workMinutes = new TextInputBuilder()
     .setCustomId("pomo_work")
-    .setLabel("Focus Duration (Minutes)")
+    .setLabel("Focus Duration (e.g. 45m, 1h 30m, 1.5h)")
     .setStyle(TextInputStyle.Short)
-    .setPlaceholder("e.g. 45")
+    .setPlaceholder("e.g. 45m, 1h 30m, 1.5h, 90")
     .setRequired(true)
-    .setMaxLength(4);
+    .setMaxLength(15);
 
   const breakMinutes = new TextInputBuilder()
     .setCustomId("pomo_break")
-    .setLabel("Break Duration (Minutes)")
+    .setLabel("Break Duration (e.g. 10m, 0 for none)")
     .setStyle(TextInputStyle.Short)
-    .setPlaceholder("e.g. 10")
+    .setPlaceholder("e.g. 10m or 0")
     .setRequired(true)
-    .setMaxLength(3);
+    .setMaxLength(10);
 
   const tagInput = new TextInputBuilder()
     .setCustomId("pomo_tag")
