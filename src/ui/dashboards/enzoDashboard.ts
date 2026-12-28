@@ -385,15 +385,14 @@ export async function buildEnzoDashboard(
   const liveStudySec = isStudyFocus && studySession
     ? Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000))
     : 0;
+  const taskRecordedTodaySec = completedTaskSecToday + activeTaskElapsedSec;
   const otherRecordedSec = completedOtherSec + liveStudySec;
-  const totalRecordedTodaySec = completedTaskSecToday + activeTaskElapsedSec + otherRecordedSec;
+  const totalRecordedTodaySec = taskRecordedTodaySec + otherRecordedSec;
 
-  const timeLines: string[] = [];
-  if (otherRecordedSec > 0) {
-    timeLines.push(`🍅 **Other Timer Recorded Today:** \`${formatDuration(otherRecordedSec)}\``);
-  }
-  timeLines.push(`⏱️ **Total Time Recorded Today:** \`${totalRecordedTodaySec > 0 ? formatDuration(totalRecordedTodaySec) : "0m"}\``);
-  sections.push(timeLines.join("\n"));
+  const taskStr = taskRecordedTodaySec > 0 ? formatDuration(taskRecordedTodaySec) : "0m";
+  const otherStr = otherRecordedSec > 0 ? formatDuration(otherRecordedSec) : "0m";
+  const totalStr = totalRecordedTodaySec > 0 ? formatDuration(totalRecordedTodaySec) : "0m";
+  sections.push(`⏱️ **Timer:** Task: \`${taskStr}\` • Other: \`${otherStr}\` • Total: \`${totalStr}\``);
 
   // Compact Timer UI (shown at bottom when a timer is active)
   if (activeTimer) {
