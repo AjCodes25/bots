@@ -740,6 +740,27 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
   if (customId === "btn:enzo:halt_session") {
     cancelStudySession(userId, true);
     await stopTaskTimer(userId, interaction.client);
+    const compJson = JSON.stringify(interaction.message.components);
+    const isDailyBoard = compJson.includes("btn:enzo:board_refresh");
+    if (isDailyBoard) {
+      await interaction.deferUpdate();
+      const { components, files } = await buildEnzoDashboard(
+        userId,
+        interaction.user.username
+      );
+      await interaction.editReply({
+        content: null,
+        embeds: [],
+        components,
+        files,
+        flags: MessageFlags.IsComponentsV2
+      });
+      await interaction.followUp({
+        content: `⏹️ **Session Halted & Logged.** Great work today!`,
+        ephemeral: true
+      });
+      return true;
+    }
     if (interaction.message.flags.has(MessageFlags.IsComponentsV2)) {
       await interaction.deferUpdate();
       const { components: v2Components, files: v2Files } = await buildTimerHubPayload(
@@ -808,8 +829,21 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       return true;
     }
 
-    const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
-    await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
+    const isTimerHub = JSON.stringify(interaction.message.components).includes("timer_hub_refresh");
+    if (isTimerHub) {
+      const { components: v2Components, files: v2Files } = await buildTimerHubPayload(
+        userId,
+        interaction.user.username
+      );
+      await interaction.editReply({
+        components: v2Components,
+        files: v2Files,
+        flags: MessageFlags.IsComponentsV2
+      });
+    } else {
+      const { components, files } = await buildEnzoDashboard(userId, interaction.user.username);
+      await interaction.editReply({ content: null, embeds: [], components, files, flags: MessageFlags.IsComponentsV2 });
+    }
 
     await interaction.followUp({
       content: `🛑 Timer recorded for **${res.session.label}**!\nActual: \`${res.formattedActual}\` | Target: \`${res.formattedEstimated}\``,
