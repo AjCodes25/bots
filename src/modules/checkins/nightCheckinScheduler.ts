@@ -24,6 +24,7 @@ async function getNightCheckinTimeStats(
   tasks: Array<{ id: number; actualDurationSeconds: number }>
 ): Promise<{
   totalWorkSeconds: number;
+  otherTimerSeconds: number;
   getTaskRecordedSec: (taskId: number, baseActualSec: number) => number;
 }> {
   const { dayStartUtc } = getProductivityDayInfo();
@@ -35,7 +36,7 @@ async function getNightCheckinTimeStats(
         startedAt: { gte: dayStartUtc },
         status: "COMPLETED"
       },
-      select: { accumulatedSeconds: true }
+      select: { sessionType: true, accumulatedSeconds: true }
     })
   ]);
 
@@ -49,21 +50,35 @@ async function getNightCheckinTimeStats(
   }
 
   const studySession = activeStudySessions.get(userId);
-  const liveStudySec = studySession
+  const isStudyFocus = Boolean(
+    studySession &&
+    studySession.sessionType !== "SHORT_BREAK" &&
+    studySession.sessionType !== "LONG_BREAK"
+  );
+  const liveStudySec = isStudyFocus && studySession
     ? Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000))
     : 0;
 
-  const completedSessionSeconds = completedTodaySessions.reduce(
-    (sum, s) => sum + (s.accumulatedSeconds ?? 0),
-    0
-  );
+  let completedTaskSessionSec = 0;
+  let completedOtherSessionSec = 0;
+  for (const s of completedTodaySessions) {
+    const sec = s.accumulatedSeconds ?? 0;
+    if (s.sessionType === "TASK_TIMER") {
+      completedTaskSessionSec += sec;
+    } else if (s.sessionType !== "SHORT_BREAK" && s.sessionType !== "LONG_BREAK") {
+      completedOtherSessionSec += sec;
+    }
+  }
+
   const taskActualSum = tasks.reduce((sum, t) => sum + (t.actualDurationSeconds ?? 0), 0);
-  const totalWorkSeconds = Math.max(completedSessionSeconds, taskActualSum) + liveTaskElapsedSec + liveStudySec;
+  const taskTimerSeconds = Math.max(completedTaskSessionSec, taskActualSum) + liveTaskElapsedSec;
+  const otherTimerSeconds = completedOtherSessionSec + liveStudySec;
+  const totalWorkSeconds = taskTimerSeconds + otherTimerSeconds;
 
   const getTaskRecordedSec = (taskId: number, baseActualSec: number) =>
     baseActualSec + (activeTimer?.taskId === taskId ? liveTaskElapsedSec : 0);
 
-  return { totalWorkSeconds, getTaskRecordedSec };
+  return { totalWorkSeconds, otherTimerSeconds, getTaskRecordedSec };
 }
 
 const COZY_PURPLE = 0x8B5CF6;
@@ -119,7 +134,7 @@ export async function buildPersonalNightCheckinCard(
   files: AttachmentBuilder[];
 }> {
   const tasks = await getTodayNightCheckinTasks(userId);
-  const { totalWorkSeconds, getTaskRecordedSec } = await getNightCheckinTimeStats(userId, tasks);
+  const { totalWorkSeconds, otherTimerSeconds, getTaskRecordedSec } = await getNightCheckinTimeStats(userId, tasks);
   const todayStr = new Date().toLocaleDateString("en-US", {
     weekday: "short",
     month: "short",
@@ -156,6 +171,7 @@ export async function buildPersonalNightCheckinCard(
     .setDescription(
       `How was your day? Let's see what you completed!\n\n` +
       `**📅 Your Day's Goals**\n${taskLines}\n\n` +
+      `🍅 **Other Timer Recorded:** \`${otherTimerSeconds > 0 ? formatDuration(otherTimerSeconds) : "0m"}\`\n` +
       `⏱️ **Total Time Spent Working:** \`${totalWorkSeconds > 0 ? formatDuration(totalWorkSeconds) : "0m"}\``
     )
     .setFooter({ text: "ℹ️ Don't worry, you can always update later!" });
@@ -215,7 +231,7 @@ export async function buildNightCheckinSummaryCard(
   components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
 }> {
   const tasks = await getTodayNightCheckinTasks(userId);
-  const { totalWorkSeconds, getTaskRecordedSec } = await getNightCheckinTimeStats(userId, tasks);
+  const { totalWorkSeconds, otherTimerSeconds, getTaskRecordedSec } = await getNightCheckinTimeStats(userId, tasks);
   const completed = tasks.filter(t => t.status === "COMPLETED");
   const incomplete = tasks.filter(t => t.status !== "COMPLETED");
   const total = tasks.length;
@@ -244,6 +260,7 @@ export async function buildNightCheckinSummaryCard(
     .setDescription(
       `**✅ Completed Tasks:**\n${completedText}\n\n` +
       `**❌ Incomplete Tasks:**\n${incompleteText}\n\n` +
+      `🍅 **Other Timer Recorded:** \`${otherTimerSeconds > 0 ? formatDuration(otherTimerSeconds) : "0m"}\`\n` +
       `⏱️ **Total Time Spent Working:** \`${totalWorkSeconds > 0 ? formatDuration(totalWorkSeconds) : "0m"}\`\n` +
       `📊 **${completed.length} / ${total}** (**${pct}%**) • ${bar}\n` +
       `*Good night! Rest well and come back stronger tomorrow. 🌙*`

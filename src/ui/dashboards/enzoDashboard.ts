@@ -266,11 +266,21 @@ export async function buildEnzoDashboard(
   components: ContainerBuilder[];
   files: AttachmentBuilder[];
 }> {
-  const [pendingTasks, completedTasks, activeTimer, profile] = await Promise.all([
+  const { dayStartUtc } = getProductivityDayInfo();
+  const [pendingTasks, completedTasks, activeTimer, profile, otherFocusSessions] = await Promise.all([
     getUserTasks(userId, "PENDING"),
     getUserTasks(userId, "COMPLETED"),
     getActiveOrPausedUserTimer(userId),
-    getUserProfile(userId)
+    getUserProfile(userId),
+    prisma.timerSession.findMany({
+      where: {
+        userId,
+        startedAt: { gte: dayStartUtc },
+        status: "COMPLETED",
+        sessionType: { notIn: ["TASK_TIMER", "SHORT_BREAK", "LONG_BREAK"] }
+      },
+      select: { accumulatedSeconds: true }
+    })
   ]);
 
   const bannerPath = path.join(process.cwd(), "assets", "images", "enzo_daily_banner.png");
@@ -296,7 +306,6 @@ export async function buildEnzoDashboard(
   };
   const byPriority = (a: Task, b: Task) => priorityRank(a.priority) - priorityRank(b.priority);
 
-  const { dayStartUtc } = getProductivityDayInfo();
   const now = new Date();
   // Tasks with no deadline or future deadlines stay in Your tasks; only deadline-passed tasks move to Pending tasks
   const todayTasks = pendingTasks
@@ -356,6 +365,21 @@ export async function buildEnzoDashboard(
       .join("\n");
     const overflow = completedToday.length > 10 ? `\n*+${completedToday.length - 10} more...*` : "";
     sections.push(`**Completed today :**\n${lines}${overflow}`);
+  }
+
+  // Section 4: Other Timer Recorded Today (Pomodoro / Deep Study / Custom /timer sessions)
+  const completedOtherSec = otherFocusSessions.reduce((sum, s) => sum + (s.accumulatedSeconds ?? 0), 0);
+  const isStudyFocus = Boolean(
+    studySession &&
+    studySession.sessionType !== "SHORT_BREAK" &&
+    studySession.sessionType !== "LONG_BREAK"
+  );
+  const liveStudySec = isStudyFocus && studySession
+    ? Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000))
+    : 0;
+  const otherRecordedSec = completedOtherSec + liveStudySec;
+  if (otherRecordedSec > 0) {
+    sections.push(`🍅 **Other Timer Recorded Today:** \`${formatDuration(otherRecordedSec)}\``);
   }
 
   // Compact Timer UI (shown at bottom when a timer is active)
@@ -660,6 +684,62 @@ export async function findUserPublicTaskBoardMessage(params: {
  * Ensures each user has one public task board message per channel per productivity day (2 AM -> 2 AM),
  * tagging the user and editing today's board in-place while creating a fresh message each new day.
  */
+function lockComponentTree(nodes: any[]): { locked: any[]; changed: boolean } {
+  let changed = false;
+  const locked = nodes.map(node => {
+    const copy = { ...node };
+    if ((copy.type === 2 || copy.type === 3 || copy.type === 5 || copy.type === 6 || copy.type === 7 || copy.type === 8) && !copy.disabled) {
+      copy.disabled = true;
+      changed = true;
+    }
+    if (Array.isArray(copy.components)) {
+      const child = lockComponentTree(copy.components);
+      copy.components = child.locked;
+      if (child.changed) changed = true;
+    }
+    return copy;
+  });
+  return { locked, changed };
+}
+
+async function lockPreviousUserBoards(
+  channel: {
+    messages?: { fetch: (options: any) => Promise<any> };
+  },
+  userId: string,
+  activeMessageId: string,
+  botUserId?: string
+): Promise<void> {
+  if (!channel.messages) return;
+  const recent = await channel.messages.fetch({ limit: 50 }).catch(() => null);
+  if (!recent || typeof recent.values !== "function") return;
+
+  for (const msg of recent.values() as Iterable<Message>) {
+    if (msg.id === activeMessageId) continue;
+    if (!messageHasUserBoardComponents(msg, userId, botUserId)) continue;
+
+    const raw = msg.components.map(c => c.toJSON()) as any[];
+    const { locked, changed } = lockComponentTree(raw);
+    if (!changed) continue;
+
+    for (const top of locked) {
+      if (top.type === 17 && Array.isArray(top.components)) {
+        const textBlocks = top.components.filter((c: any) => c.type === 10 && typeof c.content === "string");
+        const lastText = textBlocks[textBlocks.length - 1];
+        if (lastText && !lastText.content.includes("🔒 *Locked")) {
+          lastText.content += "\n\n🔒 *Locked — a newer daily board is active.*";
+        }
+      }
+    }
+
+    if (msg.flags.has(MessageFlags.IsComponentsV2)) {
+      await msg.edit({ components: locked, flags: MessageFlags.IsComponentsV2 }).catch(() => null);
+    } else {
+      await msg.edit({ components: locked }).catch(() => null);
+    }
+  }
+}
+
 export async function upsertPublicTaskBoard(
   channel: {
     id: string;
@@ -724,6 +804,7 @@ export async function upsertPublicTaskBoard(
   });
   if (sent) {
     publicTaskBoardMessages.set(key, sent.id);
+    await lockPreviousUserBoards(channel, userId, sent.id, botUserId);
   }
   return sent;
 }
