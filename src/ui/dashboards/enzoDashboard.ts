@@ -267,7 +267,7 @@ export async function buildEnzoDashboard(
   files: AttachmentBuilder[];
 }> {
   const { dayStartUtc } = getProductivityDayInfo();
-  const [pendingTasks, completedTasks, activeTimer, profile, otherFocusSessions] = await Promise.all([
+  const [pendingTasks, completedTasks, activeTimer, profile, completedTodaySessions] = await Promise.all([
     getUserTasks(userId, "PENDING"),
     getUserTasks(userId, "COMPLETED"),
     getActiveOrPausedUserTimer(userId),
@@ -276,10 +276,9 @@ export async function buildEnzoDashboard(
       where: {
         userId,
         startedAt: { gte: dayStartUtc },
-        status: "COMPLETED",
-        sessionType: { notIn: ["TASK_TIMER", "SHORT_BREAK", "LONG_BREAK"] }
+        status: "COMPLETED"
       },
-      select: { accumulatedSeconds: true }
+      select: { sessionType: true, accumulatedSeconds: true }
     })
   ]);
 
@@ -367,8 +366,17 @@ export async function buildEnzoDashboard(
     sections.push(`**Completed today :**\n${lines}${overflow}`);
   }
 
-  // Section 4: Other Timer Recorded Today (Pomodoro / Deep Study / Custom /timer sessions)
-  const completedOtherSec = otherFocusSessions.reduce((sum, s) => sum + (s.accumulatedSeconds ?? 0), 0);
+  // Section 4: Other Timer & Total Time Recorded Today
+  let completedTaskSecToday = 0;
+  let completedOtherSec = 0;
+  for (const s of completedTodaySessions) {
+    const sec = s.accumulatedSeconds ?? 0;
+    if (s.sessionType === "TASK_TIMER") {
+      completedTaskSecToday += sec;
+    } else if (s.sessionType !== "SHORT_BREAK" && s.sessionType !== "LONG_BREAK") {
+      completedOtherSec += sec;
+    }
+  }
   const isStudyFocus = Boolean(
     studySession &&
     studySession.sessionType !== "SHORT_BREAK" &&
@@ -378,9 +386,14 @@ export async function buildEnzoDashboard(
     ? Math.max(0, Math.floor((Date.now() - studySession.startedAt.getTime()) / 1000))
     : 0;
   const otherRecordedSec = completedOtherSec + liveStudySec;
+  const totalRecordedTodaySec = completedTaskSecToday + activeTaskElapsedSec + otherRecordedSec;
+
+  const timeLines: string[] = [];
   if (otherRecordedSec > 0) {
-    sections.push(`🍅 **Other Timer Recorded Today:** \`${formatDuration(otherRecordedSec)}\``);
+    timeLines.push(`🍅 **Other Timer Recorded Today:** \`${formatDuration(otherRecordedSec)}\``);
   }
+  timeLines.push(`⏱️ **Total Time Recorded Today:** \`${totalRecordedTodaySec > 0 ? formatDuration(totalRecordedTodaySec) : "0m"}\``);
+  sections.push(timeLines.join("\n"));
 
   // Compact Timer UI (shown at bottom when a timer is active)
   if (activeTimer) {
