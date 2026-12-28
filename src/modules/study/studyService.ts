@@ -12,6 +12,14 @@ import { THEME } from "../../utils/theme.js";
 import { prisma } from "../../database/prisma.js";
 import { refreshUserPublicTaskBoard } from "../../ui/dashboards/enzoDashboard.js";
 
+function formatTimerMins(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
+}
+
 export interface StudySession {
   dbSessionId?: number;
   dbCreatePromise?: Promise<number | null>;
@@ -271,7 +279,7 @@ export function buildTimerCompletionPayload(params: {
       .setColor(0x8B5CF6)
       .setTitle("☕ Break Complete")
       .setDescription(
-        `Your **${params.durationMinutes}m** break has finished.\n` +
+        `Your **${formatTimerMins(params.durationMinutes)}** break has finished.\n` +
         `Ready to jump back into your next focus block?`
       )
       .setFooter({ text: "Enzo Focus Timer" })
@@ -309,8 +317,8 @@ export function buildTimerCompletionPayload(params: {
       .setColor(0x8B5CF6)
       .setTitle("🍅 Focus Session Complete!")
       .setDescription(
-        `**Session:** ${params.label} (\`${params.durationMinutes}m\`)\n` +
-        `☕ **Compulsory ${params.autoBreakMinutes}m break started** — ends <t:${breakUnix}:R> (<t:${breakUnix}:t>).`
+        `**Session:** ${params.label} (\`${formatTimerMins(params.durationMinutes)}\`)\n` +
+        `☕ **Compulsory ${formatTimerMins(params.autoBreakMinutes)} break started** — \`${formatTimerMins(params.autoBreakMinutes)}\` (ends <t:${breakUnix}:t>).`
       )
       .setFooter({ text: `Enzo Focus Timer${params.currentStreak ? ` • 🔥 ${params.currentStreak}d streak` : ""}` })
       .setTimestamp();
@@ -336,7 +344,7 @@ export function buildTimerCompletionPayload(params: {
     .setTitle("✅ Timer Complete!")
     .setDescription(
       `**Session:** ${params.label}\n` +
-      `**Recorded:** \`${params.durationMinutes}m\``
+      `**Recorded:** \`${formatTimerMins(params.durationMinutes)}\``
     )
     .setFooter({ text: `Enzo Focus Timer${params.currentStreak ? ` • 🔥 ${params.currentStreak}d streak` : ""}` })
     .setTimestamp();
