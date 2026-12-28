@@ -14,7 +14,8 @@ import {
   MediaGalleryItemBuilder,
   MessageFlags,
   type Message,
-  type MessageActionRowComponentBuilder
+  type MessageActionRowComponentBuilder,
+  type Client
 } from "discord.js";
 import { getUserTasks, formatPriority } from "../../modules/tasks/taskService.js";
 import type { Task } from "../../generated/prisma/client.js";
@@ -819,6 +820,37 @@ export async function upsertPublicTaskBoard(
     await lockPreviousUserBoards(channel, userId, sent.id, botUserId);
   }
   return sent;
+}
+
+/**
+ * Refreshes the user's existing today public task board (if one exists in #to-dos or any guild channel)
+ * so running/stopped timers from /timer immediately appear on their task template.
+ */
+export async function refreshUserPublicTaskBoard(
+  client: Client,
+  userId: string,
+  username?: string
+): Promise<void> {
+  try {
+    const resolvedName =
+      username ||
+      (await client.users.fetch(userId).catch(() => null))?.username ||
+      "Member";
+
+    for (const guild of client.guilds.cache.values()) {
+      const existing = await findUserPublicTaskBoardMessage({
+        guild,
+        userId,
+        botUserId: client.user?.id
+      });
+      if (existing && existing.channel.isSendable()) {
+        await upsertPublicTaskBoard(existing.channel, userId, resolvedName, client.user?.id);
+        return;
+      }
+    }
+  } catch (err) {
+    console.error("refreshUserPublicTaskBoard error:", err);
+  }
 }
 
 /**

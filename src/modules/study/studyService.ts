@@ -10,6 +10,7 @@ import {
 } from "discord.js";
 import { THEME } from "../../utils/theme.js";
 import { prisma } from "../../database/prisma.js";
+import { refreshUserPublicTaskBoard } from "../../ui/dashboards/enzoDashboard.js";
 
 export interface StudySession {
   dbSessionId?: number;
@@ -265,49 +266,55 @@ export function buildTimerCompletionPayload(params: {
   components: ActionRowBuilder<ButtonBuilder>[];
   files?: Array<{ attachment: string; name: string }>;
 } {
-  const bannerPath = path.join(process.cwd(), "assets", "images", "enzo_session_complete.png");
-  const hasBanner = fs.existsSync(bannerPath);
-  const files: Array<{ attachment: string; name: string }> = hasBanner
-    ? [{ attachment: bannerPath, name: "enzo_session_complete.png" }]
-    : [];
-
   if (params.isBreak) {
-    const bellPath = path.join(process.cwd(), "assets", "sounds", "bell.wav");
-    const breakFiles = fs.existsSync(bellPath) ? [{ attachment: bellPath, name: "bell_alarm.wav" }] : [];
     const embed = new EmbedBuilder()
-      .setColor(THEME.PRIMARY)
-      .setTitle("☕ Break Complete! Ready to Focus?")
+      .setColor(0x8B5CF6)
+      .setTitle("☕ Break Complete")
       .setDescription(
-        `>>> 🔔 **Time's up, <@${params.userId}>!**\nYour **${params.durationMinutes}-minute break** has ended. Hope you're refreshed and energized!\n\n**Ready to lock back in?** Choose an option below to dive back into deep work:`
+        `Your **${params.durationMinutes}m** break has finished.\n` +
+        `Ready to jump back into your next focus block?`
       )
-      .setFooter({ text: "Bizzies Study System • Deep Work Protocol" })
+      .setFooter({ text: "Enzo Focus Timer" })
       .setTimestamp();
 
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId(`study_pomodoro_25_${params.userId}`)
-        .setLabel("🍅 Start 25m Pomodoro")
-        .setStyle(ButtonStyle.Danger),
-      new ButtonBuilder()
-        .setCustomId(`study_deep_50_${params.userId}`)
-        .setLabel("📚 Start 50m Deep Study")
+        .setLabel("25m Pomodoro")
+        .setEmoji("🍅")
         .setStyle(ButtonStyle.Primary),
       new ButtonBuilder()
+        .setCustomId(`study_deep_50_${params.userId}`)
+        .setLabel("50m Deep Study")
+        .setEmoji("📚")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
         .setCustomId(`study_break_5_${params.userId}`)
-        .setLabel("☕ Extend Break 5m")
+        .setLabel("+5m Break")
+        .setEmoji("☕")
         .setStyle(ButtonStyle.Secondary)
     );
 
     return {
-      content: `🔔 **DING DING DING!** 🔔 <@${params.userId}> **Your break is complete! Time to focus!**`,
+      content: "",
       embeds: [embed],
       components: [row],
-      files: breakFiles
+      files: []
     };
   }
 
   if (!params.taskId && params.autoBreakEndsAt && params.autoBreakMinutes) {
     const breakUnix = Math.floor(params.autoBreakEndsAt.getTime() / 1000);
+    const embed = new EmbedBuilder()
+      .setColor(0x8B5CF6)
+      .setTitle("🍅 Focus Session Complete!")
+      .setDescription(
+        `**Session:** ${params.label} (\`${params.durationMinutes}m\`)\n` +
+        `☕ **Compulsory ${params.autoBreakMinutes}m break started** — ends <t:${breakUnix}:R> (<t:${breakUnix}:t>).`
+      )
+      .setFooter({ text: `Enzo Focus Timer${params.currentStreak ? ` • 🔥 ${params.currentStreak}d streak` : ""}` })
+      .setTimestamp();
+
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId(`btn:enzo:halt_session:${params.userId}`)
@@ -315,15 +322,24 @@ export function buildTimerCompletionPayload(params: {
         .setEmoji("⏹️")
         .setStyle(ButtonStyle.Secondary)
     );
+
     return {
-      content:
-        `<@${params.userId}> Focus session completed! (**${params.label}** — ${params.durationMinutes}m)\n` +
-        `☕ **Compulsory ${params.autoBreakMinutes}m break started automatically** — ends <t:${breakUnix}:R> (<t:${breakUnix}:t>).`,
-      embeds: [],
+      content: "",
+      embeds: [embed],
       components: [row],
       files: []
     };
   }
+
+  const embed = new EmbedBuilder()
+    .setColor(THEME.SUCCESS)
+    .setTitle("✅ Timer Complete!")
+    .setDescription(
+      `**Session:** ${params.label}\n` +
+      `**Recorded:** \`${params.durationMinutes}m\``
+    )
+    .setFooter({ text: `Enzo Focus Timer${params.currentStreak ? ` • 🔥 ${params.currentStreak}d streak` : ""}` })
+    .setTimestamp();
 
   const row = params.taskId
     ? new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -357,8 +373,8 @@ export function buildTimerCompletionPayload(params: {
       );
 
   return {
-    content: `<@${params.userId}> Your timer is completed! (**${params.label}** — ${params.durationMinutes}m)`,
-    embeds: [],
+    content: "",
+    embeds: [embed],
     components: [row],
     files: []
   };
@@ -506,6 +522,8 @@ function scheduleStudySessionRuntime(params: {
       payload,
       ephemeralFollowUp: current?.ephemeralFollowUp ?? params.ephemeralFollowUp
     });
+
+    void refreshUserPublicTaskBoard(params.client, params.userId);
   };
 
   const timeoutHandle = setTimeout(() => {

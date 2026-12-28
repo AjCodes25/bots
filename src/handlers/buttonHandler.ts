@@ -24,7 +24,7 @@ import {
   createMusicVolumeModal,
   createModActionModal
 } from "../ui/modals/allModals.js";
-import { buildEnzoDashboard, upsertPublicTaskBoard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildPomodoroPresetMenu, buildAddTasksDraftCard, draftTaskSessions, pendingPomodoroLabels } from "../ui/dashboards/enzoDashboard.js";
+import { buildEnzoDashboard, upsertPublicTaskBoard, refreshUserPublicTaskBoard, buildPrioritySelectCard, buildLiveClockCard, buildTaskManageCard, buildPomodoroStartedCard, buildPomodoroPresetMenu, buildAddTasksDraftCard, draftTaskSessions, pendingPomodoroLabels } from "../ui/dashboards/enzoDashboard.js";
 import { buildTimerHubPayload } from "../commands/timer.js";
 import { buildRemindHubPayload, createReminderModal } from "../commands/remind.js";
 import { getUserReminders } from "../modules/reminders/reminderService.js";
@@ -776,8 +776,10 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
         content: `⏹️ **Session Halted & Logged.** Great work today!`,
         ephemeral: true
       });
+      void refreshUserPublicTaskBoard(interaction.client, userId, interaction.user.username);
       return true;
     }
+    void refreshUserPublicTaskBoard(interaction.client, userId, interaction.user.username);
     await interaction.reply({
       content: `⏹️ **Session Halted & Logged.** Great work today! Rest, hydrate, and check your stats anytime with \`/enzo\`.`,
       ephemeral: true
@@ -871,6 +873,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
     const cfg = presetMap[customId];
     const label = customLabel || cfg.defaultLabel;
 
+    await stopTaskTimer(userId, interaction.client);
     const { endsAt } = startStudySession({
       client: interaction.client,
       userId,
@@ -881,6 +884,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       autoBreakMinutes: cfg.break,
       ephemeralFollowUp: opts => interaction.followUp(opts)
     });
+    void refreshUserPublicTaskBoard(interaction.client, userId, interaction.user.username);
 
     if (interaction.message.flags.has(MessageFlags.IsComponentsV2)) {
       await interaction.deferUpdate();
@@ -911,6 +915,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
   // 6. Enzo: 25/5 Pomodoro
   if (customId === "btn:enzo:pomo_25_5") {
+    await stopTaskTimer(userId, interaction.client);
     const { endsAt } = startStudySession({
       client: interaction.client,
       userId,
@@ -920,6 +925,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       durationMinutes: 25,
       ephemeralFollowUp: opts => interaction.followUp(opts)
     });
+    void refreshUserPublicTaskBoard(interaction.client, userId, interaction.user.username);
 
     const { embed, components } = buildPomodoroStartedCard(
       userId,
@@ -936,6 +942,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
 
   // 7. Enzo: 50/10 Focus Block
   if (customId === "btn:enzo:pomo_50_10") {
+    await stopTaskTimer(userId, interaction.client);
     const { endsAt } = startStudySession({
       client: interaction.client,
       userId,
@@ -945,6 +952,7 @@ export async function handleButtonInteraction(interaction: ButtonInteraction): P
       durationMinutes: 50,
       ephemeralFollowUp: opts => interaction.followUp(opts)
     });
+    void refreshUserPublicTaskBoard(interaction.client, userId, interaction.user.username);
 
     const { embed, components } = buildPomodoroStartedCard(
       userId,

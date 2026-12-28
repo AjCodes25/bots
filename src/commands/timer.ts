@@ -173,6 +173,14 @@ export async function buildTimerHubPayload(userId: string, username: string) {
         "**⏱️ Start Timer**\nPick a preset, custom timer, or one of today's tasks:"
       )
     );
+    const controlRow = components[1]!;
+    controlRow.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`btn:enzo:timer_hub_refresh:${userId}`)
+        .setLabel("Refresh")
+        .setEmoji("🔄")
+        .setStyle(ButtonStyle.Secondary)
+    );
   }
 
   for (const row of components) {

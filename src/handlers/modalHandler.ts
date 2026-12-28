@@ -22,7 +22,8 @@ import { setMemberBirthday } from "../bots/ivy/modules/birthdayService.js";
 import { publishOrUpdateInstruction } from "../bots/ivy/modules/instructionService.js";
 import { activeGuildPlayers } from "../bots/jax/modules/musicService.js";
 import { startStudySession } from "../modules/study/studyService.js";
-import { buildEnzoDashboard, upsertPublicTaskBoard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
+import { stopTaskTimer } from "../bots/enzo/modules/taskTimerService.js";
+import { buildEnzoDashboard, upsertPublicTaskBoard, refreshUserPublicTaskBoard, buildPomodoroStartedCard, buildAddTasksDraftCard, draftTaskSessions } from "../ui/dashboards/enzoDashboard.js";
 import { buildTimerHubPayload } from "../commands/timer.js";
 import { buildRemindHubPayload } from "../commands/remind.js";
 import { parseDuration, createReminder } from "../modules/reminders/reminderService.js";
@@ -339,6 +340,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     const parsedBreak = parseInt(breakStr.trim(), 10);
     const breakMinutes = !isNaN(parsedBreak) && parsedBreak > 0 ? Math.min(60, parsedBreak) : 0;
 
+    await stopTaskTimer(userId, interaction.client);
     const { endsAt } = startStudySession({
       client: interaction.client,
       userId,
@@ -349,6 +351,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       autoBreakMinutes: breakMinutes > 0 ? breakMinutes : undefined,
       ephemeralFollowUp: opts => interaction.followUp(opts)
     });
+    void refreshUserPublicTaskBoard(interaction.client, userId, interaction.user.username);
 
     const { embed, components, files } = buildPomodoroStartedCard(
       userId,
@@ -453,6 +456,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
     const minsStr = interaction.fields.getTextInputValue("extend_minutes");
     const mins = Math.max(1, Math.min(180, parseInt(minsStr, 10) || 15));
 
+    await stopTaskTimer(userId, interaction.client);
     startStudySession({
       client: interaction.client,
       userId,
@@ -461,6 +465,7 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       label: `${mins}m Focus Extension`,
       durationMinutes: mins
     });
+    void refreshUserPublicTaskBoard(interaction.client, userId, interaction.user.username);
 
     const finishTimestamp = Math.floor(Date.now() / 1000) + mins * 60;
 
