@@ -33,6 +33,7 @@ export interface StudySession {
   startedAt: Date;
   endsAt: Date;
   timeoutHandle: NodeJS.Timeout;
+  driftGuard?: NodeJS.Timeout;
   ephemeralFollowUp?: (options: any) => Promise<any>;
 }
 
@@ -146,6 +147,7 @@ export function cancelStudySession(userId: string, recordElapsed: boolean = fals
   if (!existing) return false;
 
   clearTimeout(existing.timeoutHandle);
+  if (existing.driftGuard) clearInterval(existing.driftGuard);
   activeStudySessions.delete(userId);
 
   const isBreak = existing.sessionType === "SHORT_BREAK" || existing.sessionType === "LONG_BREAK";
@@ -434,8 +436,8 @@ export async function deliverTimerAlert(params: {
   try {
     const user = await params.client.users.fetch(params.userId);
     await user.send(params.payload);
-  } catch {
-    // Ignore if user has DMs closed
+  } catch (err) {
+    console.warn(`[Timer DM] Failed to DM user ${params.userId}:`, (err as Error).message);
   }
 }
 
@@ -463,6 +465,11 @@ function scheduleStudySessionRuntime(params: {
 
   const fireCompletion = async () => {
     if (completed) return;
+    if (activeStudySessions.get(params.userId) !== session) {
+      clearTimeout(timeoutHandle);
+      clearInterval(driftGuard);
+      return;
+    }
     completed = true;
     clearTimeout(timeoutHandle);
     clearInterval(driftGuard);
@@ -540,7 +547,7 @@ function scheduleStudySessionRuntime(params: {
 
   // Guard against setTimeout drift on long timers
   const driftGuard = setInterval(() => {
-    if (!activeStudySessions.has(params.userId)) {
+    if (activeStudySessions.get(params.userId) !== session) {
       clearInterval(driftGuard);
       return;
     }
@@ -562,6 +569,7 @@ function scheduleStudySessionRuntime(params: {
     startedAt: params.startedAt,
     endsAt: params.endsAt,
     timeoutHandle,
+    driftGuard,
     ephemeralFollowUp: params.ephemeralFollowUp
   };
 
