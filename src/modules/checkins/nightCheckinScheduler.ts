@@ -18,6 +18,8 @@ import { prisma } from "../../database/prisma.js";
 import { getActiveOrPausedUserTimer, formatDuration } from "../../bots/enzo/modules/taskTimerService.js";
 import { activeStudySessions } from "../study/studyService.js";
 import { getProductivityDayInfo } from "../../ui/dashboards/enzoDashboard.js";
+import { getUserProfile } from "../users/userService.js";
+import { DEFAULT_TIMEZONE, formatLocalDateKey, getLocalDateParts as getTzDateParts } from "../../utils/timezone.js";
 
 async function getNightCheckinTimeStats(
   userId: string,
@@ -27,7 +29,8 @@ async function getNightCheckinTimeStats(
   otherTimerSeconds: number;
   getTaskRecordedSec: (taskId: number, baseActualSec: number) => number;
 }> {
-  const { dayStartUtc } = getProductivityDayInfo();
+  const profile = await getUserProfile(userId);
+  const { dayStartUtc } = getProductivityDayInfo(new Date(), profile.timezone || DEFAULT_TIMEZONE);
   const [activeTimer, completedTodaySessions] = await Promise.all([
     getActiveOrPausedUserTimer(userId),
     prisma.timerSession.findMany({
@@ -86,19 +89,12 @@ const lastSentDateByGuild = new Map<string, string>();
 const lastSentDmByUser = new Map<string, string>();
 
 function getLocalDateParts(now: Date, tz: string): { hour: number; minute: number; dateKey: string } {
-  try {
-    const local = new Date(now.toLocaleString("en-US", { timeZone: tz }));
-    const y = local.getFullYear();
-    const m = String(local.getMonth() + 1).padStart(2, "0");
-    const d = String(local.getDate()).padStart(2, "0");
-    return { hour: local.getHours(), minute: local.getMinutes(), dateKey: `${y}-${m}-${d}` };
-  } catch {
-    const fallback = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
-    const y = fallback.getFullYear();
-    const m = String(fallback.getMonth() + 1).padStart(2, "0");
-    const d = String(fallback.getDate()).padStart(2, "0");
-    return { hour: fallback.getHours(), minute: fallback.getMinutes(), dateKey: `${y}-${m}-${d}` };
-  }
+  const p = getTzDateParts(now, tz);
+  return {
+    hour: p.hour,
+    minute: p.minute,
+    dateKey: formatLocalDateKey(now, tz)
+  };
 }
 
 export function buildNightCheckinAnnouncement(): {
@@ -423,21 +419,78 @@ export function initNightCheckinScheduler(client: Client): void {
   const targetHour = parseInt(process.env.NIGHT_CHECKIN_HOUR ?? "22", 10);
   const targetMinute = parseInt(process.env.NIGHT_CHECKIN_MINUTE ?? "0", 10);
   const DEMO_DONE_DATE = "2026-12-13";
-  const defaultTz = process.env.BOT_TIMEZONE ?? "Asia/Kolkata";
+  const sentNightUserDates = new Set<string>();
 
-  // Daily 10:00 PM announcement in #night-check-in (from tomorrow onward)
   setInterval(async () => {
     try {
       const now = new Date();
-      const ist = getLocalDateParts(now, defaultTz);
-      if (ist.dateKey === DEMO_DONE_DATE) return;
-      if (ist.hour === targetHour && ist.minute >= targetMinute && ist.minute < targetMinute + 5) {
-        await postNightCheckinToChannel(client, ist.dateKey);
+      const taskUsers = await prisma.task.findMany({
+        distinct: ["userId"],
+        select: { userId: true }
+      });
+      if (taskUsers.length === 0) return;
+
+      const profiles = await prisma.userProfile.findMany({
+        where: { userId: { in: taskUsers.map(u => u.userId) } },
+        select: { userId: true, timezone: true }
+      });
+      const tzByUser = new Map(profiles.map(p => [p.userId, p.timezone || DEFAULT_TIMEZONE]));
+
+      for (const guild of client.guilds.cache.values()) {
+        const channel = guild.channels.cache.find(
+          c => c.isTextBased() && c.name.toLowerCase().includes("night-check-in")
+        );
+        if (!channel || !channel.isSendable()) continue;
+
+        for (const tu of taskUsers) {
+          const userTz = tzByUser.get(tu.userId) ?? DEFAULT_TIMEZONE;
+          const local = getLocalDateParts(now, userTz);
+          if (local.dateKey === DEMO_DONE_DATE) continue;
+          if (!(local.hour === targetHour && local.minute >= targetMinute && local.minute < targetMinute + 5)) {
+            continue;
+          }
+
+          const memKey = `${guild.id}:${tu.userId}:${local.dateKey}`;
+          if (sentNightUserDates.has(memKey)) continue;
+
+          const alreadyRan = await prisma.dailyCheckin
+            .findFirst({
+              where: { userId: tu.userId, date: local.dateKey, type: "NIGHT_AUTO" }
+            })
+            .catch(() => null);
+          if (alreadyRan) {
+            sentNightUserDates.add(memKey);
+            continue;
+          }
+
+          const isMember =
+            guild.members.cache.has(tu.userId) ||
+            (await guild.members.fetch(tu.userId).then(() => true).catch(() => false));
+          if (!isMember) continue;
+
+          const tasks = await getTodayNightCheckinTasks(tu.userId);
+          if (tasks.length === 0) continue;
+
+          const user = await client.users.fetch(tu.userId).catch(() => null);
+          if (!user || user.bot) continue;
+
+          sentNightUserDates.add(memKey);
+          await prisma.dailyCheckin
+            .create({ data: { userId: tu.userId, date: local.dateKey, type: "NIGHT_AUTO" } })
+            .catch(() => null);
+
+          await upsertPublicNightCheckinSummary(
+            channel as any,
+            tu.userId,
+            user.username,
+            client.user?.id
+          );
+        }
       }
     } catch (err) {
       console.error("Failed during Night Check-In channel dispatch:", err);
     }
   }, 30_000);
 
-  console.log(`🌙 Night Check-In Scheduler initialized (${String(targetHour).padStart(2, "0")}:${String(targetMinute).padStart(2, "0")}).`);
+  console.log(`🌙 Night Check-In Scheduler initialized (${String(targetHour).padStart(2, "0")}:${String(targetMinute).padStart(2, "0")} per-user local time).`);
 }

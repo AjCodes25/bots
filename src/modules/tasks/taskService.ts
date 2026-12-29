@@ -9,6 +9,8 @@ import {
 } from "discord.js";
 import { prisma } from "../../database/prisma.js";
 import type { Task } from "../../generated/prisma/client.js";
+import { getLocalDateParts, zonedWallTimeToUtc } from "../../utils/timezone.js";
+export { zonedWallTimeToUtc };
 import { recordDailyTaskActivity } from "../users/userService.js";
 import { getActiveOrPausedUserTimer, stopTaskTimer } from "../../bots/enzo/modules/taskTimerService.js";
 import { THEME, renderProgressBar } from "../../utils/theme.js";
@@ -48,72 +50,6 @@ export function formatCategory(category: string): string {
  * - relative offsets: "30m", "2h", "1d", "3d", "1w"
  * - ISO/date formats: "2026-12-01 18:00"
  */
-function getTimeZoneOffsetMs(date: Date, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23"
-  }).formatToParts(date);
-  const map: Record<string, number> = {};
-  for (const p of parts) {
-    if (p.type !== "literal") map[p.type] = parseInt(p.value, 10);
-  }
-  const asUtc = Date.UTC(map.year!, map.month! - 1, map.day!, map.hour!, map.minute!, map.second!);
-  return asUtc - date.getTime();
-}
-
-export function zonedWallTimeToUtc(
-  year: number,
-  month: number,
-  day: number,
-  hour: number,
-  minute: number,
-  timeZone = "Asia/Kolkata"
-): Date {
-  const utcGuess = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
-  const offset1 = getTimeZoneOffsetMs(new Date(utcGuess), timeZone);
-  const adjusted = utcGuess - offset1;
-  const offset2 = getTimeZoneOffsetMs(new Date(adjusted), timeZone);
-  return new Date(utcGuess - offset2);
-}
-
-function getLocalDateParts(date: Date, timeZone = "Asia/Kolkata"): {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  weekday: number;
-} {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23"
-  }).formatToParts(date);
-  const map: Record<string, number> = {};
-  for (const p of parts) {
-    if (p.type !== "literal") map[p.type] = parseInt(p.value, 10);
-  }
-  const weekday = new Date(Date.UTC(map.year!, map.month! - 1, map.day!)).getUTCDay();
-  return {
-    year: map.year!,
-    month: map.month!,
-    day: map.day!,
-    hour: map.hour!,
-    minute: map.minute!,
-    weekday
-  };
-}
-
 export function formatDeadlineForInput(date: Date, timeZone = "Asia/Kolkata"): string {
   const p = getLocalDateParts(date, timeZone);
   const pad = (n: number) => String(n).padStart(2, "0");

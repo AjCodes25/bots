@@ -18,7 +18,8 @@ import {
 import { saveNightCheckin } from "../modules/checkins/checkinService.js";
 import { recordDailyTaskActivity, getUserProfile } from "../modules/users/userService.js";
 import { updateGuildSettings, getGuildSettings } from "../services/guildService.js";
-import { setMemberBirthday } from "../bots/ivy/modules/birthdayService.js";
+import { BIRTHDAY_CHANNEL_ID, setMemberBirthday } from "../bots/ivy/modules/birthdayService.js";
+import { parseTimezoneModalInput } from "../utils/timezone.js";
 import { publishOrUpdateInstruction } from "../bots/ivy/modules/instructionService.js";
 import { activeGuildPlayers } from "../bots/jax/modules/musicService.js";
 import { startStudySession } from "../modules/study/studyService.js";
@@ -38,8 +39,8 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
   const userId = interaction.user.id;
   const guildId = interaction.guildId;
 
-  // Strict mod-manager check for Ivy modals
-  if (customId.startsWith("modal:ivy:")) {
+  // Strict mod-manager check for Ivy modals (except public birthday modal)
+  if (customId.startsWith("modal:ivy:") && customId !== "modal:ivy:birthday") {
     if (!isModManager(interaction.member as any)) {
       await interaction.reply({
         content: IVY_ACCESS_DENIED_MESSAGE,
@@ -552,13 +553,36 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
   if (customId === "modal:ivy:birthday") {
     const month = parseInt(interaction.fields.getTextInputValue("bday_month"), 10);
     const day = parseInt(interaction.fields.getTextInputValue("bday_day"), 10);
+    const rawTz = interaction.fields.fields.has("bday_timezone")
+      ? interaction.fields.getTextInputValue("bday_timezone")
+      : "";
 
-    if (isNaN(month) || month < 1 || month > 12 || isNaN(day) || day < 1 || day > 31) {
+    const daysInMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    const maxDay = month >= 1 && month <= 12 ? (daysInMonth[month - 1] ?? 31) : 31;
+
+    if (isNaN(month) || month < 1 || month > 12 || isNaN(day) || day < 1 || day > maxDay) {
       await interaction.reply({
-        content: "⚠️ Invalid date. Please enter a valid month (1-12) and day (1-31).",
-        ephemeral: true
+        content: "⚠️ Invalid date. Please enter a valid month (1-12) and day for that month.",
+        flags: MessageFlags.Ephemeral
       });
       return true;
+    }
+
+    const storedTz = rawTz.trim() ? parseTimezoneModalInput(rawTz) : null;
+    if (rawTz.trim() && !storedTz) {
+      await interaction.reply({
+        content: "⚠️ Invalid timezone! Enter a UTC offset between `UTC-12` and `UTC+14` (e.g. `UTC+5:30`, `UTC+0`, `UTC-5`).",
+        flags: MessageFlags.Ephemeral
+      });
+      return true;
+    }
+
+    if (storedTz) {
+      await prisma.userProfile.upsert({
+        where: { userId },
+        create: { userId, timezone: storedTz },
+        update: { timezone: storedTz }
+      });
     }
 
     await setMemberBirthday({
@@ -568,10 +592,11 @@ export async function handleModalInteraction(interaction: ModalSubmitInteraction
       isPublic: true
     });
 
-    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const tzText = storedTz ? ` (**${storedTz}**)` : "";
     await interaction.reply({
-      content: `🎂 Birthday registered: **${monthNames[month - 1]} ${day}**! Ivy will celebrate with the community on your special day.`,
-      ephemeral: true
+      content: `🎂 Birthday set to **${monthNames[month - 1]} ${day}**${tzText}! Ivy will wish you in <#${BIRTHDAY_CHANNEL_ID}> on your special day. 🎉`,
+      flags: MessageFlags.Ephemeral
     });
     return true;
   }

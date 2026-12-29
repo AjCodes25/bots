@@ -16,23 +16,10 @@ import type { BotCommand } from "../types/command.js";
 import { getUserTasks } from "../modules/tasks/taskService.js";
 import { getUserProfile } from "../modules/users/userService.js";
 import { formatDuration } from "../bots/enzo/modules/taskTimerService.js";
+import { formatLocalDateKey } from "../utils/timezone.js";
 
 function getLocalDayKey(date: Date, timeZone: string): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).format(date);
-  } catch {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).format(date);
-  }
+  return formatLocalDateKey(date, timeZone);
 }
 
 function formatDayHeaderDate(date: Date, timeZone: string): string {

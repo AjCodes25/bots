@@ -425,9 +425,18 @@ export function createBirthdayModal(): ModalBuilder {
     .setRequired(true)
     .setMaxLength(2);
 
+  const timezoneInput = new TextInputBuilder()
+    .setCustomId("bday_timezone")
+    .setLabel("Timezone (UTC-12 to UTC+14)")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("e.g. UTC+5:30, UTC+0, UTC-5")
+    .setRequired(true)
+    .setMaxLength(12);
+
   modal.addComponents(
     new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(monthInput),
-    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(dayInput)
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(dayInput),
+    new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(timezoneInput)
   );
 
   return modal;

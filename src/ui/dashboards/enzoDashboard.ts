@@ -24,48 +24,40 @@ import { getActiveOrPausedUserTimer, calculateTrackedHours, formatDuration } fro
 import { activeStudySessions } from "../../modules/study/studyService.js";
 import { getUserProfile } from "../../modules/users/userService.js";
 import { THEME, renderProgressBar } from "../../utils/theme.js";
+import { DEFAULT_TIMEZONE, getLocalDateParts, zonedWallTimeToUtc } from "../../utils/timezone.js";
 
 const COZY_PURPLE = 0x8B5CF6;
 const DAY_ROLLOVER_HOUR = 2; // 2:00 AM
 
 export function getProductivityDayInfo(
   now: Date = new Date(),
-  tz: string = process.env.BOT_TIMEZONE ?? "Asia/Kolkata"
+  tz: string = DEFAULT_TIMEZONE
 ): {
   dayKey: string;
   dayStartUtc: Date;
   localHour: number;
   localMinute: number;
 } {
-  let local: Date;
-  try {
-    local = new Date(now.toLocaleString("en-US", { timeZone: tz }));
-  } catch {
-    local = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
-  }
-  const offsetMs = now.getTime() - local.getTime();
-  const localHour = local.getHours();
-  const localMinute = local.getMinutes();
+  const local = getLocalDateParts(now, tz);
+  const localHour = local.hour;
+  const localMinute = local.minute;
 
-  const dayStartLocal = new Date(
-    local.getFullYear(),
-    local.getMonth(),
-    local.getDate(),
-    DAY_ROLLOVER_HOUR,
-    0,
-    0,
-    0
-  );
+  const dayDate = new Date(Date.UTC(local.year, local.month - 1, local.day));
   if (localHour < DAY_ROLLOVER_HOUR) {
-    dayStartLocal.setDate(dayStartLocal.getDate() - 1);
+    dayDate.setUTCDate(dayDate.getUTCDate() - 1);
   }
 
-  const y = dayStartLocal.getFullYear();
-  const m = String(dayStartLocal.getMonth() + 1).padStart(2, "0");
-  const d = String(dayStartLocal.getDate()).padStart(2, "0");
-  const dayStartUtc = new Date(dayStartLocal.getTime() + offsetMs);
+  const y = dayDate.getUTCFullYear();
+  const m = dayDate.getUTCMonth() + 1;
+  const d = dayDate.getUTCDate();
+  const dayStartUtc = zonedWallTimeToUtc(y, m, d, DAY_ROLLOVER_HOUR, 0, tz);
 
-  return { dayKey: `${y}-${m}-${d}`, dayStartUtc, localHour, localMinute };
+  return {
+    dayKey: `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+    dayStartUtc,
+    localHour,
+    localMinute
+  };
 }
 
 export interface DraftTaskItem {
@@ -267,12 +259,12 @@ export async function buildEnzoDashboard(
   components: ContainerBuilder[];
   files: AttachmentBuilder[];
 }> {
-  const { dayStartUtc } = getProductivityDayInfo();
-  const [pendingTasks, completedTasks, activeTimer, profile, completedTodaySessions] = await Promise.all([
+  const profile = await getUserProfile(userId);
+  const { dayStartUtc } = getProductivityDayInfo(new Date(), profile.timezone || DEFAULT_TIMEZONE);
+  const [pendingTasks, completedTasks, activeTimer, completedTodaySessions] = await Promise.all([
     getUserTasks(userId, "PENDING"),
     getUserTasks(userId, "COMPLETED"),
     getActiveOrPausedUserTimer(userId),
-    getUserProfile(userId),
     prisma.timerSession.findMany({
       where: {
         userId,
@@ -647,7 +639,8 @@ export async function findUserPublicTaskBoardMessage(params: {
   userId: string;
   botUserId?: string;
 }): Promise<Message | null> {
-  const { dayKey } = getProductivityDayInfo();
+  const profile = await getUserProfile(params.userId);
+  const { dayKey } = getProductivityDayInfo(new Date(), profile.timezone || DEFAULT_TIMEZONE);
   const candidates: Array<{
     id: string;
     messages?: { fetch: (options: any) => Promise<any> };
@@ -767,7 +760,8 @@ export async function upsertPublicTaskBoard(
 ): Promise<Message | null> {
   if (!channel.isSendable()) return null;
 
-  const { dayKey, dayStartUtc } = getProductivityDayInfo();
+  const profile = await getUserProfile(userId);
+  const { dayKey, dayStartUtc } = getProductivityDayInfo(new Date(), profile.timezone || DEFAULT_TIMEZONE);
   const { components, files } = await buildEnzoDashboard(userId, username);
   const payload = { components, files, flags: MessageFlags.IsComponentsV2 as const };
   const key = `${channel.id}:${userId}:${dayKey}`;
@@ -858,6 +852,8 @@ export async function refreshUserPublicTaskBoard(
  * Daily 2:00 AM IST scheduler: posts a fresh #to-dos board tagging every user
  * who has carried-over PENDING tasks for the new day.
  */
+const sentDailyTodosByUser = new Set<string>();
+
 export function initDailyTodosScheduler(client: {
   user: { id: string } | null;
   guilds: { cache: Map<string, any> };
@@ -865,9 +861,7 @@ export function initDailyTodosScheduler(client: {
 }): void {
   setInterval(async () => {
     try {
-      const { dayKey, localHour } = getProductivityDayInfo();
-      if (localHour !== DAY_ROLLOVER_HOUR) return;
-
+      const now = new Date();
       const pendingUsers = await prisma.task.findMany({
         where: { status: "PENDING" },
         distinct: ["userId"],
@@ -875,9 +869,13 @@ export function initDailyTodosScheduler(client: {
       });
       if (pendingUsers.length === 0) return;
 
-      for (const guild of client.guilds.cache.values()) {
-        if (lastTodosPostedDayByGuild.get(guild.id) === dayKey) continue;
+      const profiles = await prisma.userProfile.findMany({
+        where: { userId: { in: pendingUsers.map(u => u.userId) } },
+        select: { userId: true, timezone: true }
+      });
+      const tzByUser = new Map(profiles.map(p => [p.userId, p.timezone || DEFAULT_TIMEZONE]));
 
+      for (const guild of client.guilds.cache.values()) {
         const todosChannel = guild.channels.cache.find(
           (c: any) =>
             c.isTextBased() &&
@@ -885,14 +883,20 @@ export function initDailyTodosScheduler(client: {
         );
         if (!todosChannel || !todosChannel.isSendable()) continue;
 
-        lastTodosPostedDayByGuild.set(guild.id, dayKey);
-
         for (const pu of pendingUsers) {
+          const userTz = tzByUser.get(pu.userId) ?? DEFAULT_TIMEZONE;
+          const { dayKey, localHour } = getProductivityDayInfo(now, userTz);
+          if (localHour !== DAY_ROLLOVER_HOUR) continue;
+
+          const dedupeKey = `${guild.id}:${pu.userId}:${dayKey}`;
+          if (sentDailyTodosByUser.has(dedupeKey)) continue;
+
           const isMember =
             guild.members.cache.has(pu.userId) ||
             (await guild.members.fetch(pu.userId).then(() => true).catch(() => false));
           if (!isMember) continue;
 
+          sentDailyTodosByUser.add(dedupeKey);
           const user = await client.users.fetch(pu.userId).catch(() => null);
           if (!user || user.bot) continue;
 
@@ -904,7 +908,7 @@ export function initDailyTodosScheduler(client: {
     }
   }, 30_000);
 
-  console.log("📋 Daily 2:00 AM #to-dos Scheduler initialized.");
+  console.log("📋 Daily 2:00 AM #to-dos Scheduler initialized (per-user timezone).");
 }
 
 export function buildPrioritySelectCard(): {

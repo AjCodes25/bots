@@ -30,6 +30,7 @@ import { TEMPLATES } from "../bots/ivy/modules/instructionTemplates.js";
 import { publishOrUpdateInstruction } from "../bots/ivy/modules/instructionService.js";
 import { THEME } from "../utils/theme.js";
 import { isModManager, IVY_ACCESS_DENIED_MESSAGE } from "../utils/permissions.js";
+import { getLocalDateParts, zonedWallTimeToUtc } from "../utils/timezone.js";
 
 export async function handleSelectMenuInteraction(interaction: AnySelectMenuInteraction): Promise<boolean> {
   const customId = interaction.customId;
@@ -149,17 +150,8 @@ export async function handleSelectMenuInteraction(interaction: AnySelectMenuInte
     const tz = profile.timezone || "Asia/Kolkata";
     const endOfLocalDay = (offsetDays: number): Date => {
       const ref = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
-      const ymd = new Intl.DateTimeFormat("en-CA", {
-        timeZone: tz,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit"
-      }).format(ref);
-      const [y, m, d] = ymd.split("-").map(Number);
-      const tzOffsetMs =
-        new Date(ref.toLocaleString("en-US", { timeZone: tz })).getTime() -
-        new Date(ref.toLocaleString("en-US", { timeZone: "UTC" })).getTime();
-      return new Date(Date.UTC(y!, m! - 1, d!, 23, 59, 0) - tzOffsetMs);
+      const p = getLocalDateParts(ref, tz);
+      return zonedWallTimeToUtc(p.year, p.month, p.day, 23, 59, tz);
     };
 
     if (val === "none") {

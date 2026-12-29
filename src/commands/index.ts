@@ -10,9 +10,10 @@ import { deadlineCommand } from "./deadline.js";
 import { dashboardCommand } from "./productivity.js";
 import { leaderboardCommand } from "./community.js";
 import { timerCommand } from "./timer.js";
+import { setTimezoneCommand } from "./timezone.js";
 import { instructionsCommand } from "../bots/ivy/commands/instructions.js";
 import { moderationCommand } from "../bots/ivy/commands/moderation.js";
-import { birthdayCommand, setBirthdayCommand } from "../bots/ivy/commands/birthday.js";
+import { birthdayCommand, setBirthdayCommand, removeBirthdayCommand } from "../bots/ivy/commands/birthday.js";
 import { announceCommand } from "../bots/ivy/commands/announce.js";
 import { musicCommand } from "../bots/jax/commands/music.js";
 import { enzoHubCommand } from "../bots/enzo/commands/enzoHub.js";
@@ -28,6 +29,7 @@ export const enzoCommands: BotCommand[] = [
   completedCommand,
   incompleteCommand,
   timerCommand,
+  setTimezoneCommand,
   deadlineCommand,
   dashboardCommand,
   leaderboardCommand
@@ -40,6 +42,7 @@ export const ivyCommands: BotCommand[] = [
   moderationCommand,
   birthdayCommand,
   setBirthdayCommand,
+  removeBirthdayCommand,
   announceCommand,
   welcomeCommand,
   antiSpamCommand
