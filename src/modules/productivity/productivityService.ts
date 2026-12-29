@@ -18,6 +18,7 @@ import { THEME, renderPercentBar } from "../../utils/theme.js";
 import { type DashboardRenderData } from "./dashboardCanvas.js";
 import { getProductivityDayInfo } from "../../ui/dashboards/enzoDashboard.js";
 import { getActiveOrPausedUserTimer } from "../../bots/enzo/modules/taskTimerService.js";
+import { DEFAULT_TIMEZONE, formatLocalDateKey, getLocalDateParts } from "../../utils/timezone.js";
 import { activeStudySessions } from "../study/studyService.js";
 
 export interface ProductivityStats {
@@ -222,26 +223,11 @@ export function buildMonthlyReportEmbed(user: User, stats: ProductivityStats): E
 }
 
 function getLocalDayKeyForDashboard(date: Date, timeZone: string): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).format(date);
-  } catch {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).format(date);
-  }
+  return formatLocalDateKey(date, timeZone);
 }
 
 export async function getDashboardRenderData(user: User): Promise<DashboardRenderData> {
   const userId = user.id;
-  const { dayStartUtc } = getProductivityDayInfo();
   const now = new Date();
 
   const [profile, allTasks, allSessions, activeTimer] = await Promise.all([
@@ -253,7 +239,8 @@ export async function getDashboardRenderData(user: User): Promise<DashboardRende
     getActiveOrPausedUserTimer(userId)
   ]);
 
-  const tz = profile.timezone || "Asia/Kolkata";
+  const tz = profile.timezone || DEFAULT_TIMEZONE;
+  const { dayStartUtc } = getProductivityDayInfo(now, tz);
 
   // Live active focus seconds (not yet finalized in COMPLETED TimerSessions)
   let liveSec = 0;
@@ -338,12 +325,7 @@ export async function getDashboardRenderData(user: User): Promise<DashboardRende
   for (let offset = 6; offset >= 0; offset--) {
     const d = new Date(now.getTime() - offset * 24 * 60 * 60 * 1000);
     const key = getLocalDayKeyForDashboard(d, tz);
-    let label = "D";
-    try {
-      label = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "narrow" }).format(d);
-    } catch {
-      label = ["S", "M", "T", "W", "T", "F", "S"][d.getDay()]!;
-    }
+    const label = ["S", "M", "T", "W", "T", "F", "S"][getLocalDateParts(d, tz).weekday]!;
     const isActive = activeDayKeys.has(key);
     if (key === todayKey) {
       weeklyDays.push({ label, status: isActive ? "today_done" : "today" });

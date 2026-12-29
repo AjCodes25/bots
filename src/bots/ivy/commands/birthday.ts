@@ -29,7 +29,12 @@ export const setBirthdayCommand: BotCommand = {
       return;
     }
 
-    await interaction.showModal(createBirthdayModal());
+    const profile = await prisma.userProfile.findUnique({
+      where: { userId: interaction.user.id },
+      select: { timezone: true }
+    });
+    const prefillTz = profile?.timezone && profile.timezone !== "Asia/Kolkata" ? profile.timezone : "UTC+5:30";
+    await interaction.showModal(createBirthdayModal(prefillTz));
   }
 };
 

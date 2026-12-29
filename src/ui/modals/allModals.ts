@@ -404,7 +404,7 @@ export function createAnnouncementModal(): ModalBuilder {
   return modal;
 }
 
-export function createBirthdayModal(): ModalBuilder {
+export function createBirthdayModal(defaultTimezone?: string): ModalBuilder {
   const modal = new ModalBuilder()
     .setCustomId("modal:ivy:birthday")
     .setTitle("🎂 Register Your Birthday");
@@ -432,6 +432,10 @@ export function createBirthdayModal(): ModalBuilder {
     .setPlaceholder("e.g. UTC+5:30, UTC+0, UTC-5")
     .setRequired(true)
     .setMaxLength(12);
+
+  if (defaultTimezone) {
+    timezoneInput.setValue(defaultTimezone.slice(0, 12));
+  }
 
   modal.addComponents(
     new ActionRowBuilder<ModalActionRowComponentBuilder>().addComponents(monthInput),
