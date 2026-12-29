@@ -55,7 +55,7 @@ export function validateMessageAgainstTemplate(content: string, templateName: st
     const score = [hasName, hasAge, hasCountry, hasProfession, hasHobbies, hasAbout].filter(Boolean).length;
     const isUnfilledPlaceholder = lower.includes("[your name or nickname]") || lower.includes("[your age]");
 
-    if (score >= 4 && !isUnfilledPlaceholder) {
+    if (score === 6 && !isUnfilledPlaceholder) {
       return { valid: true };
     }
 
