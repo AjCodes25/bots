@@ -2,6 +2,7 @@ import { type GuildMember, PermissionFlagsBits } from "discord.js";
 
 export const MOD_MANAGER_ROLE_NAME = "mod-manager";
 export const MOD_MANAGER_ROLE_ID = "1571064085435654145";
+export const MOD_ROLE_ID = "1576541427507269642";
 
 export function isModManager(member: GuildMember | null | undefined): boolean {
   if (!member) return false;
@@ -12,8 +13,8 @@ export function isModManager(member: GuildMember | null | undefined): boolean {
   // 2. Administrator permission
   if (member.permissions.has(PermissionFlagsBits.Administrator)) return true;
 
-  // 3. mod-manager role (by ID or name)
-  if (member.roles.cache.has(MOD_MANAGER_ROLE_ID)) return true;
+  // 3. mod-manager or mod role (by ID or name)
+  if (member.roles.cache.has(MOD_MANAGER_ROLE_ID) || member.roles.cache.has(MOD_ROLE_ID)) return true;
 
   return member.roles.cache.some(r => {
     const lower = r.name.toLowerCase();

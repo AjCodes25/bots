@@ -1,6 +1,9 @@
-import { type Client, EmbedBuilder, type TextChannel } from "discord.js";
+import fs from "fs";
+import path from "path";
+import { AttachmentBuilder, type Client, type TextChannel } from "discord.js";
 import { prisma } from "../../../database/prisma.js";
-import { THEME } from "../../../utils/theme.js";
+
+export const BIRTHDAY_CHANNEL_ID = "1587388886294724658";
 
 export async function setMemberBirthday(params: {
   userId: string;
@@ -24,11 +27,26 @@ export async function setMemberBirthday(params: {
   });
 }
 
+function getIstDateParts(date: Date = new Date()): {
+  month: number;
+  day: number;
+  year: number;
+} {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric"
+  }).formatToParts(date);
+  const map: Record<string, number> = {};
+  for (const p of parts) {
+    if (p.type !== "literal") map[p.type] = parseInt(p.value, 10);
+  }
+  return { month: map.month!, day: map.day!, year: map.year! };
+}
+
 export async function checkDailyBirthdays(client: Client): Promise<void> {
-  const now = new Date();
-  const currentMonth = now.getMonth() + 1;
-  const currentDay = now.getDate();
-  const currentYear = now.getFullYear();
+  const { month: currentMonth, day: currentDay, year: currentYear } = getIstDateParts();
 
   const birthdaysToday = await prisma.memberBirthday.findMany({
     where: {
@@ -44,43 +62,31 @@ export async function checkDailyBirthdays(client: Client): Promise<void> {
 
   if (birthdaysToday.length === 0) return;
 
-  // Fetch celebration channels across guilds
-  const guilds = await prisma.guildSettings.findMany({
-    where: {
-      celebrationChannelId: { not: null }
-    }
-  });
+  const bannerPath = path.join(process.cwd(), "assets", "images", "ivy_birthday_banner.jpg");
+  const hasBanner = fs.existsSync(bannerPath);
+
+  const channel = (await client.channels.fetch(BIRTHDAY_CHANNEL_ID).catch(() => null)) as TextChannel | null;
+  if (!channel || !channel.isSendable()) return;
 
   for (const bday of birthdaysToday) {
-    for (const g of guilds) {
-      if (!g.celebrationChannelId) continue;
+    try {
+      const files = hasBanner
+        ? [new AttachmentBuilder(bannerPath, { name: "ivy_birthday_banner.jpg" })]
+        : [];
 
-      try {
-        const channel = await client.channels.fetch(g.celebrationChannelId) as TextChannel | null;
-        if (channel && channel.isSendable()) {
-          const embed = new EmbedBuilder()
-            .setColor(THEME.WARNING)
-            .setTitle("🎂 Happy Birthday from Bizzies! 🎉")
-            .setDescription(
-              `>>> 🎈 **Wishing a fantastic Birthday to <@${bday.userId}>!**\nThank you for being an inspiring part of our community. May this year bring you focus, discipline, high achievement, and personal growth!`
-            )
-            .setFooter({ text: "Bizzies Birthdays • Celebrating our community members" })
-            .setTimestamp();
+      await channel.send({
+        content: `🎉 Happy Birthday <@${bday.userId}>! 🎂`,
+        files,
+        allowedMentions: { users: [bday.userId] }
+      });
 
-          await channel.send({
-            content: `🎉 Happy Birthday <@${bday.userId}>! 🎂`,
-            embeds: [embed]
-          });
-        }
-      } catch (err) {
-        console.error("Failed to announce birthday:", err);
-      }
+      // Mark as announced for this year
+      await prisma.memberBirthday.update({
+        where: { id: bday.id },
+        data: { lastAnnouncedYear: currentYear }
+      });
+    } catch (err) {
+      console.error("Failed to announce birthday:", err);
     }
-
-    // Mark as announced for this year
-    await prisma.memberBirthday.update({
-      where: { id: bday.id },
-      data: { lastAnnouncedYear: currentYear }
-    });
   }
 }

@@ -172,13 +172,12 @@ async function startBot() {
       });
     }
 
-    // Periodic birthday check
-    const activeClient = enzoClient || ivyClient || jaxClient;
-    if (activeClient) {
+    // Periodic birthday check (strictly via Ivy every 30 minutes in IST)
+    if (ivyClient) {
       setInterval(() => {
-        checkDailyBirthdays(activeClient).catch(console.error);
-      }, 12 * 3600 * 1000);
-      checkDailyBirthdays(activeClient).catch(console.error);
+        checkDailyBirthdays(ivyClient).catch(console.error);
+      }, 30 * 60 * 1000);
+      checkDailyBirthdays(ivyClient).catch(console.error);
     }
 
   } catch (error) {

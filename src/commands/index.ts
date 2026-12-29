@@ -12,7 +12,7 @@ import { leaderboardCommand } from "./community.js";
 import { timerCommand } from "./timer.js";
 import { instructionsCommand } from "../bots/ivy/commands/instructions.js";
 import { moderationCommand } from "../bots/ivy/commands/moderation.js";
-import { birthdayCommand } from "../bots/ivy/commands/birthday.js";
+import { birthdayCommand, setBirthdayCommand } from "../bots/ivy/commands/birthday.js";
 import { announceCommand } from "../bots/ivy/commands/announce.js";
 import { musicCommand } from "../bots/jax/commands/music.js";
 import { enzoHubCommand } from "../bots/enzo/commands/enzoHub.js";
@@ -39,6 +39,7 @@ export const ivyCommands: BotCommand[] = [
   instructionsCommand,
   moderationCommand,
   birthdayCommand,
+  setBirthdayCommand,
   announceCommand,
   welcomeCommand,
   antiSpamCommand
