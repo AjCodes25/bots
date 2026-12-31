@@ -125,6 +125,47 @@ async function startBot() {
         anyOnline = true;
         initIvyIcebreakerScheduler(ivyClient);
         void initIvyBumpReminderScheduler(ivyClient);
+
+        // Scheduled New Year 2027 announcement at 12:00 AM IST -> #updates
+        {
+          const nyTargetMs = new Date("2027-01-01T00:00:00+05:30").getTime();
+          const nyCutoffMs = new Date("2027-01-01T06:00:00+05:30").getTime();
+          let nySent = false;
+          const nyTimer = setInterval(async () => {
+            try {
+              const now = Date.now();
+              if (now < nyTargetMs) return;
+              if (now >= nyCutoffMs || nySent) {
+                clearInterval(nyTimer);
+                return;
+              }
+              const already = await prisma.dailyCheckin
+                .findFirst({
+                  where: { userId: "NEW_YEAR_2027", date: "2027-01-01", type: "IVY_ANNOUNCEMENT" }
+                })
+                .catch(() => null);
+              if (already) {
+                nySent = true;
+                clearInterval(nyTimer);
+                return;
+              }
+              const ch = await ivyClient.channels.fetch("1585601695524593754").catch(() => null);
+              if (!ch || !ch.isSendable()) return;
+              nySent = true;
+              await prisma.dailyCheckin
+                .create({ data: { userId: "NEW_YEAR_2027", date: "2027-01-01", type: "IVY_ANNOUNCEMENT" } })
+                .catch(() => null);
+              await ch.send({
+                content: `@everyone **Happy New Year** 🥂<a:meongcool:1581903809410506872>\nA new year, a fresh start, and a wonderful journey ahead! <a:Cute:1581902497226686554>\n\nHopefully, 2026 was an enjoyable year for you. You learned new things, gained experiences, made memories, and grew in ways you might not even realise. Let's step into 2027 with a positive mindset, fresh energy, and hope for what's ahead.\n\nMay this year bring you new opportunities, better habits, meaningful connections, and plenty of reasons to be proud of yourself. Hopefully, you achieve everything you've been working toward and tick off everything on your bucket list! <a:extremeteamwork:1581973899833245857>\n\nThank you for being a part of our little community and making it a warm place to work, connect, and grow. ♡\nLet's keep showing up, supporting one another, and making progress <a:ghost_heart:1585936291101540352>`,
+                allowedMentions: { parse: ["everyone"] }
+              });
+              clearInterval(nyTimer);
+              console.log("🎆 Sent New Year 2027 announcement to #updates via Ivy!");
+            } catch (err) {
+              console.error("Failed to send New Year 2027 announcement:", err);
+            }
+          }, 15_000);
+        }
       } catch (err: any) {
         console.error(`❌ Bot 02 (Ivy) Failed to login: ${err.message}. Please check IVY_TOKEN in .env!`);
       }
