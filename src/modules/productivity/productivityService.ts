@@ -320,12 +320,14 @@ export async function getDashboardRenderData(user: User): Promise<DashboardRende
     activeDayKeys.add(getLocalDayKeyForDashboard(now, tz));
   }
 
+  const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const weeklyDays: DashboardRenderData["weeklyDays"] = [];
   const todayKey = getLocalDayKeyForDashboard(now, tz);
   for (let offset = 6; offset >= 0; offset--) {
     const d = new Date(now.getTime() - offset * 24 * 60 * 60 * 1000);
     const key = getLocalDayKeyForDashboard(d, tz);
-    const label = ["S", "M", "T", "W", "T", "F", "S"][getLocalDateParts(d, tz).weekday]!;
+    const p = getLocalDateParts(d, tz);
+    const label = `${p.day} ${MONTHS_SHORT[p.month - 1]}`;
     const isActive = activeDayKeys.has(key);
     if (key === todayKey) {
       weeklyDays.push({ label, status: isActive ? "today_done" : "today" });
