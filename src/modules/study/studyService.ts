@@ -11,7 +11,6 @@ import {
 import { THEME } from "../../utils/theme.js";
 import { prisma } from "../../database/prisma.js";
 import { refreshUserPublicTaskBoard } from "../../ui/dashboards/enzoDashboard.js";
-import { syncUserRankAcrossGuilds } from "../community/rankService.js";
 
 function formatTimerMins(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -540,9 +539,6 @@ function scheduleStudySessionRuntime(params: {
     });
 
     void refreshUserPublicTaskBoard(params.client, params.userId);
-    if (!isBreak) {
-      void syncUserRankAcrossGuilds(params.client, params.userId).catch(console.error);
-    }
   };
 
   const timeoutHandle = setTimeout(() => {

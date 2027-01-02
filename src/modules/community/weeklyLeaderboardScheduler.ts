@@ -14,11 +14,6 @@ import {
 } from "discord.js";
 import { prisma } from "../../database/prisma.js";
 import { formatDuration } from "../../bots/enzo/modules/taskTimerService.js";
-import {
-  calculateLevelFromSeconds,
-  getAllUsersTotalFocusSeconds,
-  getRankForLevel
-} from "./rankService.js";
 
 const COZY_PURPLE = 0x8B5CF6;
 const lastSentWeekByGuild = new Map<string, string>();
@@ -86,19 +81,10 @@ export async function buildWeeklyFocusLeaderboardEmbed(guildName: string): Promi
     .sort((a, b) => b[1].focusSeconds - a[1].focusSeconds || b[1].completedTasks - a[1].completedTasks)
     .slice(0, 10);
 
-  const allTimeTotals = await getAllUsersTotalFocusSeconds(ranked.map(([uid]) => uid));
-
   const rows = ranked.map(([uid, v], i) => {
     const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `**#${i + 1}**`;
     const timeFormatted = v.focusSeconds > 0 ? formatDuration(v.focusSeconds) : "0s";
-    const totalSec = allTimeTotals.get(uid) ?? 0;
-    const level = calculateLevelFromSeconds(totalSec);
-    const tier = getRankForLevel(level);
-    const totalHours = (totalSec / 3600).toFixed(1).replace(/\.0$/, "");
-    const rankBadge = tier
-      ? ` [${tier.emoji}](https://discord.com "${tier.name} • ${totalHours}h spent")`
-      : "";
-    return `${medal} <@${uid}>${rankBadge} — ⏱️ \`${timeFormatted}\` • ✅ \`${v.completedTasks}\` tasks`;
+    return `${medal} <@${uid}> — ⏱️ \`${timeFormatted}\` • ✅ \`${v.completedTasks}\` tasks`;
   });
 
   const embed = new EmbedBuilder()
