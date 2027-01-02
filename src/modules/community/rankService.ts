@@ -94,7 +94,7 @@ export async function getAllUsersTotalFocusSeconds(userIds: string[]): Promise<M
 }
 
 const RANK_SUFFIX_REGEX = new RegExp(
-  `\\s*\\|\\s*(?:${RANK_TIERS.map(t => `${t.emoji}\\s*${t.name}`).join("|")})\\s*$`,
+  `(?:\\s*\\|\\s*(?:${RANK_TIERS.map(t => `${t.emoji}\\s*${t.name}`).join("|")})|\\s+(?:${RANK_TIERS.map(t => t.emoji).join("|")}))\\s*$`,
   "u"
 );
 
@@ -107,7 +107,7 @@ function buildRankedNickname(member: GuildMember, tier: RankTier | null): string
     return member.nickname && RANK_SUFFIX_REGEX.test(member.nickname) ? baseName.slice(0, 32) : null;
   }
 
-  const suffix = ` | ${tier.emoji} ${tier.name}`;
+  const suffix = ` ${tier.emoji}`;
   const maxBaseLen = Math.max(1, 32 - suffix.length);
   const trimmedBase = baseName.slice(0, maxBaseLen).trimEnd();
   const nextNick = `${trimmedBase}${suffix}`.slice(0, 32);

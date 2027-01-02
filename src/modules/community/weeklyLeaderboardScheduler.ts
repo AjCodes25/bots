@@ -91,9 +91,13 @@ export async function buildWeeklyFocusLeaderboardEmbed(guildName: string): Promi
   const rows = ranked.map(([uid, v], i) => {
     const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `**#${i + 1}**`;
     const timeFormatted = v.focusSeconds > 0 ? formatDuration(v.focusSeconds) : "0s";
-    const level = calculateLevelFromSeconds(allTimeTotals.get(uid) ?? 0);
+    const totalSec = allTimeTotals.get(uid) ?? 0;
+    const level = calculateLevelFromSeconds(totalSec);
     const tier = getRankForLevel(level);
-    const rankBadge = tier ? ` • ${tier.emoji} **${tier.name}** (\`Lv.${level}\`)` : "";
+    const totalHours = (totalSec / 3600).toFixed(1).replace(/\.0$/, "");
+    const rankBadge = tier
+      ? ` [${tier.emoji}](https://discord.com "${tier.name} • ${totalHours}h spent")`
+      : "";
     return `${medal} <@${uid}>${rankBadge} — ⏱️ \`${timeFormatted}\` • ✅ \`${v.completedTasks}\` tasks`;
   });
 
