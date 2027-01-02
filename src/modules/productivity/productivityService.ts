@@ -276,7 +276,7 @@ export async function getDashboardRenderData(user: User): Promise<DashboardRende
   );
 
   const todayFocusSeconds = todaySessionSec + liveSec;
-  const weekFocusSeconds = Math.max(weekSessionSec, (profile.weeklyFocusMinutes ?? 0) * 60) + liveSec;
+  const weekFocusSeconds = weekSessionSec + liveSec;
   const allTimeFocusSeconds = Math.max(allSessionSec, (profile.totalFocusMinutes ?? 0) * 60) + liveSec;
 
   const nonZeroSessions = completedSessions.filter(s => s.accumulatedSeconds > 0);

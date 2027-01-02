@@ -21,13 +21,11 @@ const lastSentWeekByGuild = new Map<string, string>();
 export async function buildWeeklyFocusLeaderboardEmbed(guildName: string): Promise<EmbedBuilder> {
   const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-  const [profiles, weeklyTimerSessions, weeklyCompletedTasks] = await Promise.all([
-    prisma.userProfile.findMany({
-      select: { userId: true, weeklyFocusMinutes: true }
-    }),
+  const [weeklyTimerSessions, weeklyCompletedTasks] = await Promise.all([
     prisma.timerSession.findMany({
       where: {
         status: "COMPLETED",
+        sessionType: { notIn: ["SHORT_BREAK", "LONG_BREAK"] },
         endedAt: { gte: oneWeekAgo }
       },
       select: { userId: true, accumulatedSeconds: true }
@@ -53,20 +51,9 @@ export async function buildWeeklyFocusLeaderboardEmbed(guildName: string): Promi
     return entry;
   };
 
-  for (const p of profiles) {
-    if (p.weeklyFocusMinutes > 0) {
-      ensure(p.userId).focusSeconds = Math.max(ensure(p.userId).focusSeconds, p.weeklyFocusMinutes * 60);
-    }
-  }
-
-  const sessionSecsByUser = new Map<string, number>();
   for (const s of weeklyTimerSessions) {
-    sessionSecsByUser.set(s.userId, (sessionSecsByUser.get(s.userId) ?? 0) + s.accumulatedSeconds);
-  }
-  for (const [uid, secs] of sessionSecsByUser.entries()) {
-    if (secs > 0) {
-      const entry = ensure(uid);
-      entry.focusSeconds = Math.max(entry.focusSeconds, secs);
+    if (s.accumulatedSeconds > 0) {
+      ensure(s.userId).focusSeconds += s.accumulatedSeconds;
     }
   }
 
@@ -89,13 +76,13 @@ export async function buildWeeklyFocusLeaderboardEmbed(guildName: string): Promi
 
   const embed = new EmbedBuilder()
     .setColor(COZY_PURPLE)
-    .setTitle("🏆 Weekly Focus Leaderboard")
+    .setTitle("🏆 Weekly Leaderboard (Last 7 Days)")
     .setDescription(
       rows.length > 0
-        ? `*Most focus time spent this week in **${guildName}** using \`/timer\` & tasks:*\n\n${rows.join("\n")}`
-        : `*No focus sessions logged this week yet. Start a \`/timer\` to claim #1!*`
+        ? `*Weekly focus time & completed tasks in **${guildName}** (last 7 days):*\n\n${rows.join("\n")}`
+        : `*No focus sessions logged in the last 7 days yet. Start a \`/timer\` to claim #1!*`
     )
-    .setFooter({ text: "Enzo • Weekly Focus & Tasks • Every Saturday at 5:00 PM 💜" })
+    .setFooter({ text: "Enzo • Weekly Leaderboard (Last 7 Days) • Every Saturday at 5:00 PM 💜" })
     .setTimestamp();
 
   return embed;
@@ -116,7 +103,7 @@ export async function buildWeeklyFocusLeaderboardV2Payload(guildName: string): P
   const container = new ContainerBuilder()
     .setAccentColor(COZY_PURPLE)
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent("### 🏆 Weekly Focus Leaderboard")
+      new TextDisplayBuilder().setContent("### 🏆 Weekly Leaderboard (Last 7 Days)")
     );
 
   if (hasBanner) {
@@ -138,7 +125,7 @@ export async function buildWeeklyFocusLeaderboardV2Payload(guildName: string): P
       new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
     )
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent("*Enzo • Weekly Focus & Tasks • Every Saturday at 5:00 PM 💜*")
+      new TextDisplayBuilder().setContent("*Enzo • Weekly Leaderboard (Last 7 Days) • Every Saturday at 5:00 PM 💜*")
     );
 
   return { components: [container], files };
