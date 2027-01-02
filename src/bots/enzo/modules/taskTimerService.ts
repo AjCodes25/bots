@@ -1,6 +1,7 @@
 import { prisma } from "../../../database/prisma.js";
 import type { Task, TimerSession } from "../../../generated/prisma/client.js";
 import { checkAndAwardMilestones } from "./milestoneService.js";
+import { syncUserRankAcrossGuilds } from "../../../modules/community/rankService.js";
 import { buildTimerCompletionPayload, buildTimerCheckpointPayload, deliverTimerAlert, cancelStudySession } from "../../../modules/study/studyService.js";
 import { Events, type Client } from "discord.js";
 
@@ -429,13 +430,14 @@ export async function stopTaskTimer(userId: string, client?: Client): Promise<Ta
     });
   }
 
-  // Check milestones if client is available
+  // Check milestones and sync rank role/nickname if client is available
   if (client) {
     await checkAndAwardMilestones({
       userId,
       guildId: session.guildId ?? undefined,
       client
     }).catch(console.error);
+    void syncUserRankAcrossGuilds(client, userId).catch(console.error);
   }
 
   const formattedActual = formatDuration(totalSeconds);

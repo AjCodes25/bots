@@ -13,6 +13,7 @@ import { initDeadlineScheduler } from "./modules/tasks/deadlineScheduler.js";
 import { initNightCheckinScheduler } from "./modules/checkins/nightCheckinScheduler.js";
 import { initDailyTodosScheduler } from "./ui/dashboards/enzoDashboard.js";
 import { initWeeklyLeaderboardScheduler } from "./modules/community/weeklyLeaderboardScheduler.js";
+import { initRankSyncScheduler } from "./modules/community/rankService.js";
 import { initTaskTimerScheduler } from "./bots/enzo/modules/taskTimerService.js";
 import { initStudySessionScheduler } from "./modules/study/studyService.js";
 import { checkDailyBirthdays } from "./bots/ivy/modules/birthdayService.js";
@@ -219,6 +220,12 @@ async function startBot() {
         checkDailyBirthdays(ivyClient).catch(console.error);
       }, 30 * 60 * 1000);
       checkDailyBirthdays(ivyClient).catch(console.error);
+    }
+
+    // Periodic focus rank role + nickname sync
+    const rankClient = ivyClient || enzoClient;
+    if (rankClient) {
+      initRankSyncScheduler(rankClient);
     }
 
   } catch (error) {
